@@ -372,8 +372,8 @@ async fn an_agent_signs_in_with_one_approval_and_hears_only_how_it_went() {
     );
 }
 
-/// Nothing is asked of the person until there's exactly one login and one
-/// visible signed-out tab; a denial fills nothing.
+/// Nothing is asked of the person until at least one login matches and there's
+/// exactly one visible signed-out tab; a denial fills nothing.
 #[tokio::test]
 async fn the_person_is_asked_only_for_a_clear_sign_in_and_can_say_no() {
     let f = unlocked().await;
@@ -393,10 +393,6 @@ async fn the_person_is_asked_only_for_a_clear_sign_in_and_can_say_no() {
     );
     save_login(&f, "alex").await;
     save_login(&f, "sam").await;
-    assert_eq!(
-        fill(None).await.unwrap().unwrap().reason,
-        Some(FillReason::AmbiguousLogin)
-    );
     let profile = enrolled(&f, 3).await;
     let sub = d
         .watchers
@@ -954,3 +950,5 @@ async fn concurrent_callers_never_piggyback_and_lock_while_prompting_settles_loc
         (FillState::Refused, Some(FillReason::Locked))
     );
 }
+
+mod picker;
