@@ -44,17 +44,30 @@ pub(crate) async fn approve(paths: &Paths, deny: bool, count: usize) -> Result<(
         };
         println!("{}", serde_json::to_string(&prompt)?);
         std::io::stdout().flush()?;
+        if !deny && prompt.locked {
+            continue;
+        }
         let decision = if deny {
             AskDecision::Deny
         } else {
             AskDecision::AllowOnce
+        };
+        let chosen = if deny {
+            Vec::new()
+        } else {
+            prompt
+                .candidates
+                .first()
+                .map(|c| c.target.clone())
+                .into_iter()
+                .collect()
         };
         client::simple(
             paths,
             Command::AskDecide {
                 id: prompt.id.clone(),
                 decision,
-                chosen: Vec::new(),
+                chosen,
             },
         )
         .await?;

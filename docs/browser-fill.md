@@ -57,10 +57,16 @@ deadbolt browser-fill-status <request-id> [--wait] [--json]
 
 ## Two-phase flow & approval boundary
 
-1. **Login resolution:** while unlocked, the daemon resolves logins for
-   `origin` (scoped to `--vault` if given, narrowed by `--item` or `--match`).
-   Zero matches refuse with `no_login`; two or more refuse with
-   `ambiguous_login`.
+1. **Unlock prompt (when locked) & login resolution:** if Deadbolt is locked
+   while the computer's screen is unlocked, `DEADBOLT_NO_UI` is unset, and
+   Deadbolt's desktop app (`deadbolt-ui`) is running or can be started, Deadbolt
+   opens a floating `Unlock to sign in to <host>` card (revealing zero vault
+   titles, usernames, or vault names) and waits up to 60 seconds for Touch ID,
+   quick unlock, or passphrase entry before continuing automatically. When
+   headless, `DEADBOLT_NO_UI=1`, or the OS screen is locked, it fails fast with
+   `locked`. Once unlocked, the daemon resolves logins for `origin` (scoped to
+   `--vault` if given, narrowed by `--item` or `--match`): zero matches refuse
+   with `no_login`; two or more refuse with `ambiguous_login`.
 2. **Awake browser check & preflight:** if no enrolled `deadbolt browser-host`
    is connected to `browser-watch`, the daemon waits up to 4 seconds and
    refuses with `extension_asleep_reload_tab` (focusing or reloading the tab
@@ -136,7 +142,7 @@ Every reply (`FillStatus`) contains only `{ request, state, reason? }`:
 | `needs_2fa` | `passkey` | yes | Site requires a passkey or security key gesture. |
 | `needs_2fa` | — | yes | Site asks for an authenticator code the login does not hold. |
 | `captcha` | — | yes | Site presented a CAPTCHA or human verification check. |
-| `refused` | `locked` | yes | Deadbolt is locked (or locked mid-sign-in). |
+| `refused` | `locked` | yes | Deadbolt is locked (headless / `DEADBOLT_NO_UI=1` / OS screen locked, unlock prompt dismissed or timed out, or locked mid-sign-in). |
 | `refused` | `denied` | yes | Person denied the card / Touch ID (or 60 s denial cooldown active). |
 | `refused` | `expired` | yes | Preflight, fill, or follow window timed out. |
 | `refused` | `no_login` | yes | No password login matches the site (or `--vault` / `--item` / `--match`). |

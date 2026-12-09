@@ -270,6 +270,7 @@ async fn an_agent_signs_in_with_one_approval_and_hears_only_how_it_went() {
                 None,
                 "check the dashboard",
                 false,
+                false,
             )
             .await
         }
@@ -382,9 +383,19 @@ async fn the_person_is_asked_only_for_a_clear_sign_in_and_can_say_no() {
         let d = d.clone();
         tokio::spawn(async move {
             let (conv, _closed) = conversation();
-            d.browser_fill(&agent(), &conv, ORIGIN, None, item, None, "sign in", false)
-                .await
-                .map(fill_status)
+            d.browser_fill(
+                &agent(),
+                &conv,
+                ORIGIN,
+                None,
+                item,
+                None,
+                "sign in",
+                false,
+                false,
+            )
+            .await
+            .map(fill_status)
         })
     };
     assert_eq!(
@@ -473,6 +484,7 @@ async fn no_awake_browser_says_to_reload_the_tab() {
                 None,
                 "wake check",
                 false,
+                false,
             )
             .await
             .unwrap(),
@@ -516,9 +528,19 @@ async fn never_auto_approves_or_leases_and_cancels_when_locked() {
         let d = d.clone();
         async move {
             let (conv, _closed) = conversation();
-            d.browser_fill(&agent(), &conv, ORIGIN, None, None, None, "first", false)
-                .await
-                .map(fill_status)
+            d.browser_fill(
+                &agent(),
+                &conv,
+                ORIGIN,
+                None,
+                None,
+                None,
+                "first",
+                false,
+                false,
+            )
+            .await
+            .map(fill_status)
         }
     });
     let BrowserLogin::Preflight {
@@ -566,9 +588,19 @@ async fn never_auto_approves_or_leases_and_cancels_when_locked() {
         let d = d.clone();
         async move {
             let (conv, _closed) = conversation();
-            d.browser_fill(&agent(), &conv, ORIGIN, None, None, None, "second", true)
-                .await
-                .map(fill_status)
+            d.browser_fill(
+                &agent(),
+                &conv,
+                ORIGIN,
+                None,
+                None,
+                None,
+                "second",
+                true,
+                false,
+            )
+            .await
+            .map(fill_status)
         }
     });
     let BrowserLogin::Preflight {
@@ -633,7 +665,8 @@ async fn never_auto_approves_or_leases_and_cancels_when_locked() {
         (FillState::Refused, Some(FillReason::Locked))
     );
 
-    // Asking while locked refuses with `locked`.
+    // Asking while locked with no app running refuses with `locked`.
+    drop(app);
     let (conv, _closed) = conversation();
     let locked_status = fill_status(
         d.browser_fill(
@@ -644,6 +677,7 @@ async fn never_auto_approves_or_leases_and_cancels_when_locked() {
             None,
             None,
             "while locked",
+            false,
             false,
         )
         .await
@@ -726,6 +760,7 @@ async fn app_push_holds_until_signed_in_and_vault_or_match_narrows_cleanly() {
                 None,
                 "unknown vault",
                 false,
+                false,
             )
             .await
             .unwrap(),
@@ -752,6 +787,7 @@ async fn app_push_holds_until_signed_in_and_vault_or_match_narrows_cleanly() {
                 None,
                 Some("trader"),
                 "check portfolio",
+                false,
                 false,
             )
             .await
@@ -837,6 +873,7 @@ async fn concurrent_callers_never_piggyback_and_lock_while_prompting_settles_loc
                 None,
                 "   ",
                 false,
+                false,
             )
             .await
             .unwrap_err();
@@ -862,6 +899,7 @@ async fn concurrent_callers_never_piggyback_and_lock_while_prompting_settles_loc
                 Some("alex"),
                 None,
                 "check alex statement",
+                false,
                 false,
             )
             .await
@@ -907,6 +945,7 @@ async fn concurrent_callers_never_piggyback_and_lock_while_prompting_settles_loc
                 Some("sam"),
                 None,
                 "hijack with sam",
+                false,
                 false,
             )
             .await
@@ -954,3 +993,5 @@ async fn concurrent_callers_never_piggyback_and_lock_while_prompting_settles_loc
         (FillState::Refused, Some(FillReason::Locked))
     );
 }
+
+mod unlock;

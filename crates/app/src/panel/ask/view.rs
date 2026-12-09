@@ -761,6 +761,7 @@ fn timer_meter(k: &Kit, ask: &Ask) -> El {
 /// Grounded footer with clean countdown timer and tactile dialog buttons.
 pub(in crate::panel) fn footer(s: &App, k: &Kit, ask: &Ask) -> El {
     let waiting = s.screen == Screen::Locked;
+    let refreshing = !waiting && ask.awaiting_unlock_refresh();
     let verifying = ask.deciding.is_some();
     let inert = s.panel_inert();
     let does = if waiting {
@@ -771,6 +772,8 @@ pub(in crate::panel) fn footer(s: &App, k: &Kit, ask: &Ask) -> El {
         } else {
             "Unlock"
         }
+    } else if refreshing {
+        "Checking…"
     } else if verifying {
         "Touch ID…"
     } else if let Some(confirm) = &ask.confirm {
@@ -789,7 +792,7 @@ pub(in crate::panel) fn footer(s: &App, k: &Kit, ask: &Ask) -> El {
         .key("h-deny")
         .focusable(false);
 
-    let primary_disabled = inert || (waiting && s.busy_unlocking()) || verifying;
+    let primary_disabled = inert || (waiting && s.busy_unlocking()) || refreshing || verifying;
     let crisp = crisp_contrast(k);
     let primary = Button::new(does)
         .variant(ButtonVariant::Contrast)
@@ -801,14 +804,7 @@ pub(in crate::panel) fn footer(s: &App, k: &Kit, ask: &Ask) -> El {
                 return;
             }
             if s.screen == Screen::Locked {
-                if !s.window_focused {
-                    s.window_focused = true;
-                    s.passphrase.focused = true;
-                    if let Some(windows) = &s.windows {
-                        windows.focus_panel();
-                    }
-                }
-                s.submit_unlock();
+                s.unlock_for_ask(tx);
             } else {
                 s.decide_ask(AskDecision::AllowOnce, tx);
             }
@@ -854,7 +850,7 @@ pub(in crate::panel) fn footer(s: &App, k: &Kit, ask: &Ask) -> El {
         .child(spacer())
         .child(deny);
 
-    if !waiting && ask.confirm.is_none() {
+    if !waiting && !refreshing && ask.confirm.is_none() {
         let session_shortcut = if cfg!(target_os = "macos") {
             "cmd+enter"
         } else {

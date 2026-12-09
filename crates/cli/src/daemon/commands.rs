@@ -641,9 +641,11 @@ impl Daemon {
             Command::Resolve { refs, purpose } => {
                 self.resolve(ctx.caller, ctx.conv, &refs, purpose).await
             }
-            Command::Ask { broker, purpose } => {
-                self.ask(ctx.caller, ctx.conv, broker, purpose).await
-            }
+            Command::Ask {
+                broker,
+                purpose,
+                no_ui,
+            } => self.ask(ctx.caller, ctx.conv, broker, purpose, no_ui).await,
             Command::AskDecide {
                 id,
                 decision,
@@ -663,6 +665,7 @@ impl Daemon {
                 match_query,
                 purpose,
                 wait,
+                no_ui,
             } => {
                 self.browser_fill(
                     ctx.caller,
@@ -673,6 +676,7 @@ impl Daemon {
                     match_query.as_deref(),
                     &purpose,
                     wait,
+                    no_ui,
                 )
                 .await
             }
