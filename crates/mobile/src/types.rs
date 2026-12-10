@@ -523,3 +523,102 @@ pub struct MobilePendingApproval {
     pub issued_unix: u64,
     pub expires_unix: u64,
 }
+
+/// One item of a Credential Exchange (CXF) export, as `ASImportableItem`
+/// gives it: its title, websites, tags and credentials.
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct MobileImportItem {
+    pub title: String,
+    pub urls: Vec<String>,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    /// When the exporter created it, in Unix seconds (0 when unknown).
+    pub created_unix: u64,
+    pub credentials: Vec<MobileImportCredential>,
+}
+
+impl fmt::Debug for MobileImportItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MobileImportItem")
+            .field("urls", &self.urls.len())
+            .field("credentials", &self.credentials)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One credential of a CXF item. Binary values are raw bytes: a passkey's
+/// `private_key` is PKCS#8 DER, a TOTP `secret` the decoded key.
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Enum))]
+pub enum MobileImportCredential {
+    Login {
+        username: Option<String>,
+        password: Option<String>,
+    },
+    Passkey {
+        rp_id: String,
+        credential_id: Vec<u8>,
+        user_handle: Vec<u8>,
+        username: String,
+        display_name: String,
+        private_key: Vec<u8>,
+        /// It carries PRF (`hmac-secret`) or large-blob data Deadbolt can't keep.
+        extensions: bool,
+    },
+    Totp {
+        secret: Vec<u8>,
+        algorithm: String,
+        digits: u32,
+        period: u32,
+        username: Option<String>,
+        issuer: Option<String>,
+    },
+    Note {
+        text: String,
+    },
+    /// A credential Deadbolt has no item for, named for the report
+    /// ("payment card", "Wi-Fi network").
+    Unsupported {
+        kind: String,
+    },
+}
+
+impl fmt::Debug for MobileImportCredential {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match self {
+            Self::Login { .. } => "login",
+            Self::Passkey { .. } => "passkey",
+            Self::Totp { .. } => "totp",
+            Self::Note { .. } => "note",
+            Self::Unsupported { kind } => kind.as_str(),
+        };
+        f.debug_tuple("MobileImportCredential")
+            .field(&kind)
+            .finish()
+    }
+}
+
+/// Credentials of one kind left out of an import, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct MobileImportDrop {
+    /// Ready to show, already singular or plural for `count`.
+    pub reason: String,
+    pub count: u32,
+}
+
+/// What an import wrote, skipped and left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct MobileImportReport {
+    pub vault_id: String,
+    pub logins: u32,
+    pub passkeys: u32,
+    pub notes: u32,
+    /// One-time codes among the logins, attached or on their own.
+    pub codes: u32,
+    /// Items the vault already holds (and passkeys it held before), skipped.
+    pub duplicates: u32,
+    pub dropped: Vec<MobileImportDrop>,
+}

@@ -93,7 +93,7 @@ fn delete_outbox_file(blocks: &FsBlocks, name: &str) -> Result<()> {
     }
 }
 
-fn clean_outbox_title(title: Option<String>) -> Option<String> {
+pub(super) fn clean_title(title: Option<String>) -> Option<String> {
     title
         .map(|t| {
             passkeys::user_text(&t)
@@ -321,7 +321,7 @@ fn apply_validated_mutation(
                 "password-changed".into(),
                 Field::new(FieldType::Date, today.to_owned()),
             ));
-            let clean_title = clean_outbox_title(title);
+            let clean_title = clean_title(title);
             if !valid_core_create("login", clean_title.as_deref(), &fields) {
                 return Ok(ApplyOutcome::SemanticInvalid);
             }
@@ -432,7 +432,7 @@ fn apply_validated_mutation(
             {
                 fields.push(("display-name".into(), Field::new(FieldType::Text, dn)));
             }
-            let clean_title = clean_outbox_title(title);
+            let clean_title = clean_title(title);
             if !valid_core_create("passkey", clean_title.as_deref(), &fields) {
                 return Ok(ApplyOutcome::SemanticInvalid);
             }

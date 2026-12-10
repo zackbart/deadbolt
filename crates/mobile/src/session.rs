@@ -5,6 +5,7 @@
 //! immediately without waiting on network timeouts.
 
 pub(crate) mod drain;
+pub(crate) mod import;
 mod items;
 pub(crate) mod outbox;
 mod vaults;
