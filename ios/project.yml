@@ -19,7 +19,7 @@ settings:
     DEVELOPMENT_TEAM: F2J8ZU2NQJ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "6"
+    CURRENT_PROJECT_VERSION: "7"
     TARGETED_DEVICE_FAMILY: "1"
     # The Rust XCFrameworks carry arm64 slices only (Apple silicon Simulator, devices).
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
@@ -49,6 +49,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: Deadbolt
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -108,6 +109,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt.autofill
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: DeadboltAutoFill
         APPLICATION_EXTENSION_API_ONLY: YES
     info:
