@@ -73,6 +73,8 @@ final class AppModel {
     }
     /// A pairing join is in flight: incoming links are ignored until it ends.
     var isJoining = false
+    /// An import from another app (Credential Exchange), in memory only.
+    let credentialImport = CredentialImportFlow()
 
     private(set) var session: MobileSession?
     private let dataDir: URL?
@@ -411,6 +413,7 @@ final class AppModel {
     /// sheets go at once instead of fading or sliding away on screen.
     func lock(animated: Bool = true) {
         lockEpoch &+= 1
+        credentialImport.clear()
         backgroundedAt = nil
         foregroundCheckPending = false
         endLockWatch()
@@ -490,6 +493,7 @@ final class AppModel {
     /// at once for Immediately. Polling has already stopped.
     func didEnterBackground() {
         stopPolling()
+        credentialImport.clear()
         wasInBackground = true
         guard !foregroundCheckPending else { return }
         foregroundCheckPending = true

@@ -31,7 +31,16 @@ struct UnlockView: View {
             }
             Spacer()
             if model.pairingLink != nil {
-                PendingPairingNote(message: "Unlock to check the pairing code from your Mac.", onDismiss: { model.endPairing() })
+                PendingNote(
+                    symbol: "qrcode.viewfinder", message: "Unlock to check the pairing code from your Mac.",
+                    dismissLabel: "Forget pairing code", onDismiss: { model.endPairing() }
+                )
+            }
+            if model.credentialImport.isWaiting {
+                PendingNote(
+                    symbol: "square.and.arrow.down.on.square", message: "Unlock to review the items to import.",
+                    dismissLabel: "Cancel import", onDismiss: { model.credentialImport.clear() }
+                )
             }
             VStack(spacing: 12) {
                 if model.biometricEnrolled && !usePassphrase {

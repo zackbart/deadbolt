@@ -306,13 +306,17 @@ struct ExpiryCountdown<Content: View>: View {
 
 /// A `dbjoin1:` link waiting for setup or unlock: says what happens next,
 /// and lets the user drop it.
-struct PendingPairingNote: View {
+/// Something that arrived while locked or before setup (a pairing code, an
+/// import from another app), waiting for the user, with a way to forget it.
+struct PendingNote: View {
+    let symbol: String
     let message: String
+    let dismissLabel: String
     let onDismiss: @MainActor () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "qrcode.viewfinder")
+            Image(systemName: symbol)
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(Theme.accent)
             Text(message)
@@ -327,7 +331,7 @@ struct PendingPairingNote: View {
                     .frame(width: 28, height: 28)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Forget pairing code")
+            .accessibilityLabel(dismissLabel)
         }
         .padding(14)
         .cardSurface()

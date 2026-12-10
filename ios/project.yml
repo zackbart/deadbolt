@@ -77,6 +77,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: anomaly.deadbolt.ios.pair
             CFBundleURLSchemes: [dbjoin1]
+        NSUserActivityTypes: [ASCredentialExchangeActivity]
         AppGroupIdentifier: group.anomaly.deadbolt.ios
         KeychainAccessGroupSuffix: anomaly.deadbolt.ios.shared
         PrivateKeychainAccessGroupSuffix: anomaly.deadbolt.ios
@@ -128,6 +129,8 @@ targets:
               ProvidesPasswords: true
               ProvidesPasskeys: true
               ProvidesOneTimeCodes: true
+              SupportsCredentialExchange: true
+              SupportedCredentialExchangeVersions: ["1.0"]
     entitlements:
       path: DeadboltAutoFill/DeadboltAutoFill.entitlements
       properties:

@@ -18,6 +18,7 @@ struct DeadboltApp: App {
                 .environment(model)
                 .toggleStyle(SwitchToggleStyle(tint: Color(uiColor: .systemGreen)))
                 .onOpenURL { model.handleIncomingURL($0) }
+                .onContinueUserActivity(CredentialExchange.activityType) { model.handleUserActivity($0) }
         }
         .onChange(of: scenePhase) { _, phase in
             model.scenePhaseChanged(active: phase == .active, background: phase == .background)
@@ -62,6 +63,18 @@ struct RootView: View {
             set: { if $0 == nil, let shown = model.presentedPairing { model.endPairing(shown.id) } }
         )) { link in
             NavigationStack { PairingView(linkId: link.id) }
+                .trackedSheet(yieldsToLinks: false)
+                .environment(model)
+        }
+        // An export from another app, reviewed once unlocked with a vault.
+        .onChange(of: model.credentialImportReady) { _, ready in
+            if ready { model.resumeCredentialImport() }
+        }
+        .sheet(isPresented: Binding(
+            get: { model.showsCredentialImport },
+            set: { if !$0, model.credentialImport.phase != .importing { model.credentialImport.clear() } }
+        )) {
+            NavigationStack { CredentialImportView() }
                 .trackedSheet(yieldsToLinks: false)
                 .environment(model)
         }

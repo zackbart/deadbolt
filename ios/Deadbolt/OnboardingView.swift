@@ -24,9 +24,19 @@ struct OnboardingView: View {
                 }
                 Spacer()
                 if model.pairingLink != nil {
-                    PendingPairingNote(
+                    PendingNote(
+                        symbol: "qrcode.viewfinder",
                         message: "Pairing code received. Set up this iPhone first, then check the code with your Mac.",
+                        dismissLabel: "Forget pairing code",
                         onDismiss: { model.endPairing() }
+                    )
+                }
+                if model.credentialImport.isWaiting {
+                    PendingNote(
+                        symbol: "square.and.arrow.down.on.square",
+                        message: "Items to import received. Set up this iPhone and add a vault first, then review them.",
+                        dismissLabel: "Cancel import",
+                        onDismiss: { model.credentialImport.clear() }
                     )
                 }
                 NavigationLink("Set up this iPhone") { CreatePassphraseView() }
