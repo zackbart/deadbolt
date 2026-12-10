@@ -217,11 +217,10 @@ pub(crate) fn plan_item(item: MobileImportItem, today: &str, tally: &mut Tally) 
     } else {
         today.to_owned()
     };
-    let websites = url_fields(urls, tally);
-
     let mut logins: Vec<BTreeMap<String, Field>> = Vec::new();
     let mut codes: Vec<(Option<String>, Zeroizing<String>)> = Vec::new();
     let mut notes: Vec<Zeroizing<String>> = Vec::new();
+    let mut rp_ids: Vec<String> = Vec::new();
     let mut out = Vec::new();
     for credential in credentials {
         match credential {
@@ -255,6 +254,7 @@ pub(crate) fn plan_item(item: MobileImportItem, today: &str, tally: &mut Tally) 
                 extensions,
             } => {
                 let private_key = Zeroizing::new(private_key);
+                rp_ids.push(rp_id.clone());
                 if extensions {
                     tally.drop_one(EXTENSIONS);
                     continue;
@@ -301,6 +301,15 @@ pub(crate) fn plan_item(item: MobileImportItem, today: &str, tally: &mut Tally) 
             }
             MobileImportCredential::Unsupported { kind } => tally.drop_one(unsupported(&kind)),
         }
+    }
+
+    let websites = if urls.iter().any(|u| !u.trim().is_empty()) {
+        url_fields(urls, tally)
+    } else {
+        url_fields(fallback_sites(&rp_ids, name.as_deref()), &mut Tally::default())
+    };
+    if !rp_ids.is_empty() {
+        logins.retain(|l| l.contains_key("password"));
     }
 
     let user_of = |l: &BTreeMap<String, Field>| l.get("username").map(|f| f.value.to_string());
@@ -365,6 +374,24 @@ pub(crate) fn plan_item(item: MobileImportItem, today: &str, tally: &mut Tally) 
         );
     }
     out
+}
+
+/// Websites for an item exported without any (Apple Passwords leaves them
+/// out): its passkeys' relying parties, else a title that is a bare host.
+fn fallback_sites(rp_ids: &[String], title: Option<&str>) -> Vec<String> {
+    if !rp_ids.is_empty() {
+        return rp_ids.iter().map(|rp| format!("https://{rp}")).collect();
+    }
+    title
+        .map(str::trim)
+        .filter(|t| t.contains('.') && !t.contains(char::is_whitespace))
+        .and_then(|t| {
+            let parsed = url::Url::parse(&format!("https://{t}")).ok()?;
+            (parsed.host_str()? == t.to_ascii_lowercase() && parsed.path() == "/")
+                .then(|| format!("https://{t}"))
+        })
+        .into_iter()
+        .collect()
 }
 
 fn put(fields: &mut BTreeMap<String, Field>, name: &str, kind: FieldType, value: Option<&str>) {

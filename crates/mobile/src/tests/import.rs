@@ -364,3 +364,43 @@ fn imports_into_the_vault_asked_for_and_needs_an_unlocked_session() {
         Err(MobileError::Locked)
     ));
 }
+
+#[test]
+fn an_export_without_websites_matches_logins_already_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = test_session(dir.path(), "iPhone");
+    session.create_vault("personal".into()).unwrap();
+    session
+        .import_credentials(
+            None,
+            vec![
+                item("Costco", &["https://signin.costco.com"], vec![login("sam", "pw-1")]),
+                item("Coinbase", &["https://coinbase.com"], vec![login("sam", "pw-2")]),
+            ],
+        )
+        .unwrap();
+
+    let (pk, _) = passkey("signin.costco.com", Vec::new());
+    let username_only = MobileImportCredential::Login {
+        username: Some("sam".into()),
+        password: None,
+    };
+    let (shell_pk, _) = passkey("accounts.example.com", Vec::new());
+    let report = session
+        .import_credentials(
+            None,
+            vec![
+                item("signin.costco.com", &[], vec![login("sam", "pw-1"), pk]),
+                item("coinbase.com", &[], vec![login("sam", "pw-2")]),
+                item("Example", &[], vec![username_only, shell_pk]),
+                item("Notes app", &[], vec![login("sam", "pw-3")]),
+            ],
+        )
+        .unwrap();
+    assert_eq!(counts(&report), (1, 2, 0, 0, 2));
+    let notes_app = items_of(&session, "login")
+        .into_iter()
+        .find(|l| field(l, "password") == Some("pw-3"))
+        .unwrap();
+    assert_eq!(field(&notes_app, "url"), None);
+}
