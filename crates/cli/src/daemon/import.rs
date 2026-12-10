@@ -4,7 +4,6 @@
 //! are brought up to date in place ([`update`]), and sign-in methods are
 //! linked to their accounts.
 
-mod key;
 mod update;
 
 #[cfg(test)]
@@ -20,7 +19,7 @@ use super::session::{Loaded, hex};
 use crate::import::Imported;
 use crate::import::onepassword::source_key;
 use crate::protocol::{ImportReport, ImportSource, ImportVaultReport, Tally};
-use key::{Key, key};
+use deadbolt_core::item::import_key::{Key, key};
 use update::{Pending, Plan, Reason, SIGN_IN_ACCOUNT};
 
 /// Where an item of an export is, or will be, here.

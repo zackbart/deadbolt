@@ -93,6 +93,21 @@ pub fn import_tag(raw: &str) -> Option<String> {
     valid_tag(&out).then_some(out)
 }
 
+/// Up to [`MAX_TAGS`] valid, case-deduplicated tags from an export's raw
+/// tag and folder names ([`import_tag`]).
+pub fn import_tags(raw: impl IntoIterator<Item = impl AsRef<str>>) -> BTreeSet<String> {
+    let mut by_folded = BTreeMap::new();
+    for value in raw {
+        if let Some(clean) = import_tag(value.as_ref()) {
+            let key = fold_tag(&clean);
+            if by_folded.len() < MAX_TAGS || by_folded.contains_key(&key) {
+                by_folded.entry(key).or_insert(clean);
+            }
+        }
+    }
+    by_folded.into_values().collect()
+}
+
 /// Whether `item_tag` matches `filter` on `/` segment boundaries
 /// (`work` matches `work` and `work/aws`, never `network`), case-insensitively.
 /// A hyphenated filter (`#tax-2026`) also matches spaces (`Tax 2026`).

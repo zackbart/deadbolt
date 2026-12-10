@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use deadbolt_core::{Field, FieldType};
-use deadbolt_engine::items::host;
+use crate::listing::host;
+use crate::{Field, FieldType};
 use zeroize::Zeroize;
 
 /// What makes two items the same to an import: a login's URL host,
@@ -13,7 +13,7 @@ use zeroize::Zeroize;
 /// apart by its name. A secure note or an identity is the same only with
 /// the same name and every field the same. Wiped when dropped.
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Key {
+pub enum Key {
     Passkey {
         rp_id: String,
         credential_id: String,
@@ -73,7 +73,7 @@ impl Drop for Key {
     }
 }
 
-pub(super) fn key(kind: &str, name: Option<&str>, fields: &BTreeMap<String, Field>) -> Option<Key> {
+pub fn key(kind: &str, name: Option<&str>, fields: &BTreeMap<String, Field>) -> Option<Key> {
     let value = |field| {
         fields
             .get(field)
@@ -155,7 +155,7 @@ pub(super) fn key(kind: &str, name: Option<&str>, fields: &BTreeMap<String, Fiel
 mod tests {
     use std::collections::BTreeMap;
 
-    use deadbolt_core::{Field, FieldType};
+    use crate::{Field, FieldType};
 
     use super::{Key, key};
 

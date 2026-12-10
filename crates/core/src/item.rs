@@ -17,6 +17,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::ops::{Change, Source, valid_name};
 
+pub mod import_key;
 mod schemas;
 
 /// How a field's value is interpreted and shown. An open identifier on the

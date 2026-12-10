@@ -23,7 +23,7 @@ use super::{
     ARCHIVED, ATTACHMENT, BAD_BIRTHDAY, BAD_CVV, BAD_EMAIL, BAD_EXPIRY, BAD_OTP, BAD_VALUE,
     BIG_ATTACHMENT, BIG_FILE, Builder, Imported, LINKED_FIELD, MISSING_ATTACHMENT, MISSING_FILE,
     MirrorVersion, NO_NUMBER, NO_PRIVATE_KEY, Origin, PASSWORD_HISTORY, Summary, UNKNOWN_TYPE,
-    address, array, field_name, item_name, month, number, scalar, tags, text,
+    address, array, field_name, item_name, month, number, scalar, text,
 };
 use crate::items::with_scheme;
 use crate::protocol::{ExportFile, ImportSource, sign_in_provider};
@@ -793,7 +793,8 @@ pub(super) fn item(item: &Value, files: Files, summary: &mut Summary) -> Option<
     let details = item.get("details").unwrap_or(&Value::Null);
     let overview = item.get("overview").unwrap_or(&Value::Null);
     mapped.favorite = number(item, "favIndex").is_some_and(|i| i > 0);
-    mapped.tags = tags::collect(array(overview, "tags").iter().filter_map(scalar));
+    mapped.tags =
+        deadbolt_core::tag::import_tags(array(overview, "tags").iter().filter_map(scalar));
     if !array(details, "passwordHistory").is_empty() {
         summary.drop_some(PASSWORD_HISTORY, 1);
     }

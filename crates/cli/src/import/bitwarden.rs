@@ -306,7 +306,8 @@ pub fn export(export: &Value) -> Result<(Vec<Imported>, Summary)> {
                 .iter()
                 .filter_map(scalar)
                 .filter_map(|id| collections.get(&id).cloned());
-            mapped.tags = tags::collect(folder_tag.into_iter().chain(collection_tags));
+            mapped.tags =
+                deadbolt_core::tag::import_tags(folder_tag.into_iter().chain(collection_tags));
             summary.add(&mapped);
             out.push(mapped);
         }

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use anyhow::{Result, anyhow, bail};
 
-use super::{ARCHIVED, BAD_OTP, Builder, COLUMN, Imported, SUPPORTED, Summary, item_name, tags};
+use super::{ARCHIVED, BAD_OTP, Builder, COLUMN, Imported, SUPPORTED, Summary, item_name};
 use crate::protocol::ImportSource;
 
 /// Apple Passwords' header (macOS 15+, and Safari's before it).
@@ -145,7 +145,7 @@ pub fn export(text: &str) -> Result<(Vec<Imported>, Summary)> {
             continue;
         };
         item.favorite = favorite;
-        item.tags = tags::collect(row_tags);
+        item.tags = deadbolt_core::tag::import_tags(row_tags);
         summary.add(&item);
         out.push(item);
     }
