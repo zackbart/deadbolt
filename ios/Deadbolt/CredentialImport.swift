@@ -229,8 +229,8 @@ extension AppModel {
         return credentialImport.sheetShown || (presentedPairing == nil && openSheets == 0 && alert == nil)
     }
 
-    /// Writes the reviewed items in one transaction, then repacks the vault
-    /// for AutoFill like any edit.
+    /// Writes the reviewed items in one transaction, repacks the vault for
+    /// AutoFill like any edit, and pushes it to the vault's remote.
     func importCredentials() async {
         let flow = credentialImport
         guard let vault = flow.vaultId, let items = flow.beginImport() else { return }
@@ -238,6 +238,7 @@ extension AppModel {
         do {
             let report = try await mutate(vault: vault) { try $0.importCredentials(vault: vault, items: items) }
             flow.finish(report, attempt: attempt)
+            scheduleAutofillRefresh(syncRemote: true, vault: vault)
         } catch {
             flow.fail(ErrorText.describe(error), attempt: attempt)
         }

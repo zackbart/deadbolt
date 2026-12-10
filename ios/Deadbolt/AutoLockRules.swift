@@ -8,6 +8,9 @@ enum AutoLockTimeout: Int, CaseIterable, Identifiable, Codable, Sendable {
     case oneMinute = 60
     case fiveMinutes = 300
     case fifteenMinutes = 900
+    case oneHour = 3600
+    case eightHours = 28800
+    case oneDay = 86400
 
     static let standard = AutoLockTimeout.oneMinute
 
@@ -20,6 +23,9 @@ enum AutoLockTimeout: Int, CaseIterable, Identifiable, Codable, Sendable {
         case .oneMinute: "1 minute"
         case .fiveMinutes: "5 minutes"
         case .fifteenMinutes: "15 minutes"
+        case .oneHour: "1 hour"
+        case .eightHours: "8 hours"
+        case .oneDay: "1 day"
         }
     }
 
