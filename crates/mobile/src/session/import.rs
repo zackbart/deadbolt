@@ -17,12 +17,10 @@ use deadbolt_engine::clock::utc_date;
 use p256::pkcs8::{DecodePrivateKey, PrivateKeyInfoRef};
 use zeroize::Zeroizing;
 
-use super::MobileSession;
 use super::drain::clean_title;
+use super::{MobileSession, resolve_now};
 use crate::types::*;
 
-/// More than any password manager export holds, far less than could hurt.
-pub(crate) const MAX_IMPORT_ITEMS: usize = 20_000;
 /// WebAuthn's longest credential id.
 const MAX_CREDENTIAL_ID: usize = 1023;
 const MAX_TOTP_SECRET: usize = 128;
@@ -84,6 +82,19 @@ pub(crate) struct Planned {
     pub(crate) tags: BTreeSet<String>,
 }
 
+impl Planned {
+    fn count(&self, counts: &mut MobileImportCounts) {
+        match self.kind {
+            "passkey" => counts.passkeys += 1,
+            "note" => counts.notes += 1,
+            _ => {
+                counts.logins += 1;
+                counts.codes += u32::from(self.fields.contains_key("otp"));
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Tally {
     pub(crate) dropped: BTreeMap<Reason, u32>,
@@ -115,11 +126,6 @@ impl MobileSession {
         vault: Option<String>,
         items: Vec<MobileImportItem>,
     ) -> Result<MobileImportReport> {
-        if items.len() > MAX_IMPORT_ITEMS {
-            return Err(MobileError::InvalidInput {
-                message: format!("an import holds at most {MAX_IMPORT_ITEMS} items"),
-            });
-        }
         let mut s = self.lock_inner()?;
         let vid = s
             .engine
@@ -144,29 +150,15 @@ impl MobileSession {
                 .filter_map(|d| key(&d.item.kind, d.item.name.as_deref(), &d.item.fields)),
         );
 
-        let mut report = MobileImportReport {
-            vault_id: vid.to_string(),
-            logins: 0,
-            passkeys: 0,
-            notes: 0,
-            codes: 0,
-            duplicates: 0,
-            dropped: Vec::new(),
-        };
+        let mut imported = MobileImportCounts::default();
+        let mut duplicates = 0;
         let mut creates = Vec::new();
         for p in planned {
             if key(p.kind, p.name.as_deref(), &p.fields).is_some_and(|k| !seen.insert(k)) {
-                report.duplicates += 1;
+                duplicates += 1;
                 continue;
             }
-            match p.kind {
-                "passkey" => report.passkeys += 1,
-                "note" => report.notes += 1,
-                _ => {
-                    report.logins += 1;
-                    report.codes += u32::from(p.fields.contains_key("otp"));
-                }
-            }
+            p.count(&mut imported);
             creates.push(DataOp::create_with(
                 p.kind, p.name, p.fields, None, p.favorite, p.tags,
             ));
@@ -176,8 +168,32 @@ impl MobileSession {
                 .update(vid, |v, a| Ok(v.create_items(a, creates)?))
                 .map_err(MobileError::from_anyhow)?;
         }
-        report.dropped = tally.report();
-        Ok(report)
+        Ok(MobileImportReport {
+            vault_id: vid.to_string(),
+            imported,
+            duplicates,
+            dropped: tally.report(),
+        })
+    }
+}
+
+/// What importing `items` would write and leave out, for the review shown
+/// before a vault is picked: duplicates are only known once it is. Needs no
+/// unlocked session.
+#[cfg_attr(feature = "ffi", uniffi::export)]
+pub fn mobile_preview_import(items: Vec<MobileImportItem>) -> MobileImportPreview {
+    let today = utc_date(resolve_now(0));
+    let mut tally = Tally::default();
+    let mut ready = MobileImportCounts::default();
+    for planned in items
+        .into_iter()
+        .flat_map(|item| plan_item(item, &today, &mut tally))
+    {
+        planned.count(&mut ready);
+    }
+    MobileImportPreview {
+        ready,
+        dropped: tally.report(),
     }
 }
 

@@ -608,16 +608,32 @@ pub struct MobileImportDrop {
     pub count: u32,
 }
 
-/// What an import wrote, skipped and left out.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Items of each kind an import writes, or would write.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", derive(uniffi::Record))]
-pub struct MobileImportReport {
-    pub vault_id: String,
+pub struct MobileImportCounts {
     pub logins: u32,
     pub passkeys: u32,
     pub notes: u32,
     /// One-time codes among the logins, attached or on their own.
     pub codes: u32,
+}
+
+/// What importing an export would write and what it leaves out, before a
+/// vault (and so its duplicates) is chosen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct MobileImportPreview {
+    pub ready: MobileImportCounts,
+    pub dropped: Vec<MobileImportDrop>,
+}
+
+/// What an import wrote, skipped and left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", derive(uniffi::Record))]
+pub struct MobileImportReport {
+    pub vault_id: String,
+    pub imported: MobileImportCounts,
     /// Items the vault already holds (and passkeys it held before), skipped.
     pub duplicates: u32,
     pub dropped: Vec<MobileImportDrop>,

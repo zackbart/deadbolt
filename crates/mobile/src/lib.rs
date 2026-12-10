@@ -32,6 +32,7 @@ use deadbolt_core::{schema, site_password};
 use deadbolt_engine::ssh_keys::{self, KeyKind};
 
 pub use session::MobileSession;
+pub use session::import::mobile_preview_import;
 pub use store::KdfParams;
 pub use types::*;
 

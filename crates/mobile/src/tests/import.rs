@@ -3,7 +3,7 @@ use deadbolt_core::webauthn;
 use super::test_session;
 use crate::{
     MobileError, MobileImportCredential, MobileImportDrop, MobileImportItem, MobileImportReport,
-    MobileItemDetail, MobileSession,
+    MobileItemDetail, MobileSession, mobile_preview_import,
 };
 
 fn item(title: &str, urls: &[&str], credentials: Vec<MobileImportCredential>) -> MobileImportItem {
@@ -78,7 +78,8 @@ fn items_of(session: &MobileSession, kind: &str) -> Vec<MobileItemDetail> {
 }
 
 fn counts(r: &MobileImportReport) -> (u32, u32, u32, u32, u32) {
-    (r.logins, r.passkeys, r.notes, r.codes, r.duplicates)
+    let c = r.imported;
+    (c.logins, c.passkeys, c.notes, c.codes, r.duplicates)
 }
 
 #[test]
@@ -107,7 +108,10 @@ fn imports_passkeys_logins_codes_and_notes_once() {
         ),
     ];
 
+    let preview = mobile_preview_import(export.clone());
     let report = session.import_credentials(None, export.clone()).unwrap();
+    assert_eq!(preview.ready, report.imported);
+    assert!(preview.dropped.is_empty());
     assert_eq!(report.vault_id, created.vault.id);
     assert_eq!(counts(&report), (2, 1, 1, 2, 0));
     assert!(report.dropped.is_empty());
@@ -197,6 +201,7 @@ fn a_deleted_passkey_is_never_imported_again() {
         session
             .import_credentials(None, export.clone())
             .unwrap()
+            .imported
             .passkeys,
         1
     );
@@ -259,8 +264,11 @@ fn credentials_deadbolt_cant_hold_are_counted_not_written() {
         ),
     ];
 
+    let preview = mobile_preview_import(export.clone());
     let report = session.import_credentials(None, export).unwrap();
     assert_eq!(counts(&report), (0, 0, 0, 0, 0));
+    assert_eq!(preview.ready, report.imported);
+    assert_eq!(preview.dropped, report.dropped);
     let dropped = |reason: &str| {
         report
             .dropped
