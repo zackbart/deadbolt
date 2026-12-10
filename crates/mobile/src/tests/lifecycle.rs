@@ -46,7 +46,9 @@ fn setup_biometric_lock_zeroization_and_item_crud_roundtrip() {
     assert!(!mobile_is_initialized(path.clone()));
 
     let weak = mobile_check_passphrase_strength("123456".into());
-    assert!(!weak.valid);
+    assert!(weak.valid);
+    assert!(weak.score < 2);
+    assert!(!mobile_check_passphrase_strength(String::new()).valid);
     let strong = mobile_check_passphrase_strength(PASS.into());
     assert!(strong.valid);
 

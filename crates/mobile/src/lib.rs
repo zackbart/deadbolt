@@ -87,12 +87,13 @@ pub fn mobile_rollback_biometric(data_dir: String, slot_id: u64) -> Result<bool,
 #[cfg_attr(feature = "ffi", uniffi::export)]
 pub fn mobile_check_passphrase_strength(passphrase: String) -> MobilePassphraseCheck {
     let passphrase = zeroize::Zeroizing::new(passphrase);
-    let (valid, score, summary) = match passphrase_strength(&passphrase) {
-        PassphraseStrength::TooShort => (false, 0, "At least 8 characters required".into()),
-        PassphraseStrength::Weak => (false, 1, "Too easy to guess; add another word".into()),
-        PassphraseStrength::Fair => (true, 2, "Fair passphrase".into()),
-        PassphraseStrength::Strong => (true, 4, "Strong passphrase".into()),
+    let (score, summary) = match passphrase_strength(&passphrase) {
+        PassphraseStrength::TooShort => (0, "Short passphrase".into()),
+        PassphraseStrength::Weak => (1, "Easy to guess".into()),
+        PassphraseStrength::Fair => (2, "Fair passphrase".into()),
+        PassphraseStrength::Strong => (4, "Strong passphrase".into()),
     };
+    let valid = !passphrase.is_empty();
     MobilePassphraseCheck {
         valid,
         score,

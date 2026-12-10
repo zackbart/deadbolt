@@ -21,7 +21,6 @@ use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use deadbolt_core::VaultId;
-use deadbolt_core::health::{PassphraseStrength, passphrase_strength};
 use deadbolt_engine::Engine;
 use deadbolt_engine::clock::Clock;
 use deadbolt_proto::peer::clean_name;
@@ -434,18 +433,10 @@ impl MobileSession {
         params: KdfParams,
     ) -> Result<Arc<Self>> {
         let passphrase = Zeroizing::new(passphrase.to_owned());
-        match passphrase_strength(&passphrase) {
-            PassphraseStrength::TooShort => {
-                return Err(MobileError::InvalidInput {
-                    message: "passphrase must be at least 8 characters".into(),
-                });
-            }
-            PassphraseStrength::Weak => {
-                return Err(MobileError::InvalidInput {
-                    message: "passphrase is too easy to guess".into(),
-                });
-            }
-            PassphraseStrength::Fair | PassphraseStrength::Strong => {}
+        if passphrase.is_empty() {
+            return Err(MobileError::InvalidInput {
+                message: "passphrase is empty".into(),
+            });
         }
         let clean = clean_name(device_name);
         let clean = if clean.is_empty() {
