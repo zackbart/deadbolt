@@ -364,8 +364,8 @@ The identity-cache version changes so existing installations repopulate it.
   passive `hello`, `list`, `forms`, `check`, and `passkey-list` queries do not.
 - **Current limits:** Chromium unpacked extension only (Firefox, Chrome Web
   Store listing, and released Safari/macOS AutoFill are not shipped yet); ES256
-  passkeys without `prf`/`largeBlob` or CXF import/export; new browser saves go
-  to the default vault.
+  passkeys without `prf`/`largeBlob`; CXF import on the iPhone only
+  (docs/ios.md), no CXF export; new browser saves go to the default vault.
 
 Prior art: parts of DOM detection, Shadow DOM traversal, frame targeting, and
 the WebAuthn `MessagePort` hook were adapted from Ryan Vogel's

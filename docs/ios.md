@@ -93,6 +93,66 @@ App Group `group.anomaly.deadbolt.ios`, Keychain group
 - **Disaster recovery.** Only when every device is lost: the vault id, its 24
   words and its remote storage rebuild the vault and revoke the old devices.
 
+## Importing from other apps
+
+On iOS 26 and later, Deadbolt is a Credential Exchange (CXF) destination.
+In Apple Passwords (••• › Export Data to Another App) or 1Password, pick
+Deadbolt: iOS hands it the export directly, with no file in between.
+Deadbolt is offered only once it's turned on in AutoFill & Passwords.
+
+- **Declared where iOS looks.** The extension's
+  `ASCredentialProviderExtensionCapabilities` adds
+  `SupportsCredentialExchange` and `SupportedCredentialExchangeVersions`
+  (`1.0`); the app lists `ASCredentialExchangeActivity` in
+  `NSUserActivityTypes`. Everything else is `@available(iOS 26.0, *)`, so
+  iOS 17 builds are unchanged.
+- **Nothing before unlock.** iOS opens the app with that activity and a
+  one-use token. The token waits in memory only until the app is unlocked
+  and holds a vault (set up and add one first, if needed); the unlock and
+  setup screens say an import is waiting and can cancel it. Only then does
+  `ASCredentialImportManager.importCredentials(token:)` fetch the export.
+- **In memory only.** The token, the received credentials and the review
+  never reach `UserDefaults`, disk or logs. Locking (including an
+  auto-lock), leaving the app, Cancel and Done forget all of it, and a
+  fetch or import that finishes afterwards is discarded. A forgotten
+  transfer has to be started again from the other app.
+- **Review, then one write.** Swift maps each `ASImportableItem` to a
+  `MobileImportItem` (raw values and bytes, no parsing), and
+  `mobilePreviewImport` reports what an import would write and what it
+  leaves out. The sheet shows only counts (logins, passkeys, one-time
+  codes, secure notes), the reasons anything is left out, and the vault to
+  import into. **Import** calls `importCredentials(vault:items:)`, which
+  writes every item in one transaction, then repacks that vault like any
+  edit, so new logins and passkeys reach QuickType at once.
+- **What becomes what.** A username and password (or a generated
+  password) is a `login` with the item's websites (`url`, `url-2`, …),
+  tags, favorite and notes. A TOTP joins the login with the same user name,
+  or the item's only login, otherwise it becomes a TOTP-only login. An item
+  with only notes is a secure `note`. A passkey is a `passkey` item dated
+  from the exported item.
+- **Passkeys are checked like the desktop's Bitwarden import:** a valid
+  relying party, a credential id of 1 to 1023 bytes, a user handle of 1 to
+  64 bytes, and a P-256 PKCS#8 key that attests. Other keys are left out
+  and counted ("unsupported algorithm (requires ECDSA P-256)"), and so are
+  passkeys carrying PRF (`hmac-secret`) or large-blob data (iOS 26.4 and
+  later), which Deadbolt can't keep. An imported passkey was already in
+  use, so it is never `unconfirmed`. Its private key goes from iOS to Rust
+  and into the vault; the app never shows it.
+- **Not imported yet:** payment cards, addresses, names, identity
+  documents, driver's licenses, passports, Wi-Fi networks, SSH keys, API
+  keys and custom fields. The review lists them; they stay in the other
+  app.
+- **Idempotent.** Duplicates are skipped by the desktop importer's rule
+  (`deadbolt_core::item::import_key`): a login by site, username and
+  password; a note or a login without a password by its whole content; a
+  passkey by relying party and credential id, including passkeys deleted
+  from the vault. Importing the same export again changes nothing, so an
+  import cut short by a lock can simply be run again.
+- **Testing.** The Simulator can't run another app's export, so the whole
+  hand-off needs an iPhone on iOS 26. `CredentialImportTests` covers the
+  token, the mapping, the preview and import round trip through
+  `deadbolt_mobile`, and the flow's in-memory lifecycle.
+
 ## Approvals from other devices
 
 Requests arrive only while the app is open and unlocked: there are no push
