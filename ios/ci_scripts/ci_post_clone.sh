@@ -15,7 +15,7 @@ command -v bun >/dev/null || brew install oven-sh/bun/bun
 
 # With no toolchain argument rustup reads the checkout's rust-toolchain.toml.
 rustup toolchain install --profile minimal --no-update
-export DEADBOLT_IOS_TEAM=5NZ4Q7NXJ4
+export DEADBOLT_IOS_TEAM=F2J8ZU2NQJ
 sed -i '' -E "s/^( +CURRENT_PROJECT_VERSION: ).*/\1\"$CI_BUILD_NUMBER\"/" ios/project.yml
 # A public release is tagged ios-release-<version> (e.g. ios-release-1.0.2) and is
 # stamped with that version. Every other build (the internal workflow on dev)

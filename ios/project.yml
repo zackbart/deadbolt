@@ -6,7 +6,7 @@
 # DeadboltControls.appex links no Rust at all.
 name: Deadbolt
 options:
-  bundleIdPrefix: anomaly.deadbolt
+  bundleIdPrefix: com.cursorkittens.deadbolt
   deploymentTarget:
     iOS: "26.1"
   createIntermediateGroups: true
@@ -17,11 +17,11 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    DEVELOPMENT_TEAM: ${DEADBOLT_IOS_TEAM}
+    DEVELOPMENT_TEAM: F2J8ZU2NQJ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "9.0.0"
-    CURRENT_PROJECT_VERSION: "1"
-    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "10"
+    TARGETED_DEVICE_FAMILY: "1"
     # The Rust XCFrameworks carry arm64 slices only (Apple silicon Simulator, devices).
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
@@ -59,7 +59,8 @@ targets:
       - sdk: libresolv.tbd
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.deadbolt.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: Deadbolt
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -95,12 +96,12 @@ targets:
         # The Camera app opens a scanned dbjoin1: code in Deadbolt, which only
         # previews it: joining always waits for the user to check the code.
         CFBundleURLTypes:
-          - CFBundleURLName: anomaly.deadbolt.ios.pair
+          - CFBundleURLName: com.cursorkittens.deadbolt.pair
             CFBundleURLSchemes: [dbjoin1]
           # Verification-code setup links: lists Deadbolt in Settings › General ›
           # AutoFill & Passwords › Set Up Codes In, so the Camera opens a 2FA QR
           # code here. The link waits for the user to pick a login; never saved alone.
-          - CFBundleURLName: anomaly.deadbolt.ios.otpauth
+          - CFBundleURLName: com.cursorkittens.deadbolt.otpauth
             CFBundleURLSchemes: [otpauth, apple-otpauth]
         # Credential Exchange: another app exports to Deadbolt (ASCredentialImportManager).
         NSUserActivityTypes: [ASCredentialExchangeActivity]
@@ -119,17 +120,17 @@ targets:
           - UIApplicationShortcutItemType: anomaly.deadbolt.ios.lock
             UIApplicationShortcutItemTitle: Lock
             UIApplicationShortcutItemIconSymbolName: lock
-        AppGroupIdentifier: group.anomaly.deadbolt.ios
-        KeychainAccessGroupSuffix: anomaly.deadbolt.ios.shared
-        PrivateKeychainAccessGroupSuffix: anomaly.deadbolt.ios
+        AppGroupIdentifier: group.dev.zackbart.deadbolt
+        KeychainAccessGroupSuffix: dev.zackbart.deadbolt.shared
+        PrivateKeychainAccessGroupSuffix: dev.zackbart.deadbolt
         AppIdentifierPrefix: $(AppIdentifierPrefix)
     entitlements:
       path: Deadbolt/Deadbolt.entitlements
       properties:
-        com.apple.security.application-groups: [group.anomaly.deadbolt.ios]
+        com.apple.security.application-groups: [group.dev.zackbart.deadbolt]
         keychain-access-groups:
-          - $(AppIdentifierPrefix)anomaly.deadbolt.ios
-          - $(AppIdentifierPrefix)anomaly.deadbolt.ios.shared
+          - $(AppIdentifierPrefix)dev.zackbart.deadbolt
+          - $(AppIdentifierPrefix)dev.zackbart.deadbolt.shared
         com.apple.developer.authentication-services.autofill-credential-provider: true
         com.apple.developer.default-data-protection: NSFileProtectionComplete
         # Approval notifications (prototype, opt-in). Distribution signing
@@ -151,7 +152,8 @@ targets:
       - sdk: AuthenticationServices.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.deadbolt.ios.autofill
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt.autofill
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: DeadboltAutoFill
         APPLICATION_EXTENSION_API_ONLY: YES
     info:
@@ -161,8 +163,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSFaceIDUsageDescription: Deadbolt uses Face ID before it fills a password, passkey or code.
-        AppGroupIdentifier: group.anomaly.deadbolt.ios
-        KeychainAccessGroupSuffix: anomaly.deadbolt.ios.shared
+        AppGroupIdentifier: group.dev.zackbart.deadbolt
+        KeychainAccessGroupSuffix: dev.zackbart.deadbolt.shared
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.authentication-services-credential-provider-ui
@@ -183,8 +185,8 @@ targets:
     entitlements:
       path: DeadboltAutoFill/DeadboltAutoFill.entitlements
       properties:
-        com.apple.security.application-groups: [group.anomaly.deadbolt.ios]
-        keychain-access-groups: [$(AppIdentifierPrefix)anomaly.deadbolt.ios.shared]
+        com.apple.security.application-groups: [group.dev.zackbart.deadbolt]
+        keychain-access-groups: [$(AppIdentifierPrefix)dev.zackbart.deadbolt.shared]
         com.apple.developer.authentication-services.autofill-credential-provider: true
         com.apple.developer.default-data-protection: NSFileProtectionComplete
 
@@ -239,7 +241,8 @@ targets:
       - sdk: SafariServices.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.deadbolt.ios.safari
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt.safari
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: DeadboltSafari
         APPLICATION_EXTENSION_API_ONLY: YES
     info:
@@ -249,8 +252,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSFaceIDUsageDescription: Deadbolt uses Face ID before it lists or fills logins in Safari.
-        AppGroupIdentifier: group.anomaly.deadbolt.ios
-        KeychainAccessGroupSuffix: anomaly.deadbolt.ios.shared
+        AppGroupIdentifier: group.dev.zackbart.deadbolt
+        KeychainAccessGroupSuffix: dev.zackbart.deadbolt.shared
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.Safari.web-extension
@@ -258,8 +261,8 @@ targets:
     entitlements:
       path: DeadboltSafari/DeadboltSafari.entitlements
       properties:
-        com.apple.security.application-groups: [group.anomaly.deadbolt.ios]
-        keychain-access-groups: [$(AppIdentifierPrefix)anomaly.deadbolt.ios.shared]
+        com.apple.security.application-groups: [group.dev.zackbart.deadbolt]
+        keychain-access-groups: [$(AppIdentifierPrefix)dev.zackbart.deadbolt.shared]
         com.apple.developer.default-data-protection: NSFileProtectionComplete
 
   # Control Center, Lock Screen and Action button controls. Its intents
@@ -276,7 +279,8 @@ targets:
       - sdk: AppIntents.framework
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.deadbolt.ios.controls
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt.controls
+        TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_NAME: DeadboltControls
         APPLICATION_EXTENSION_API_ONLY: YES
     info:
@@ -304,7 +308,8 @@ targets:
         embed: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: anomaly.deadbolt.ios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.cursorkittens.deadbolt.tests
+        TARGETED_DEVICE_FAMILY: "1"
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Deadbolt.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Deadbolt
         BUNDLE_LOADER: $(TEST_HOST)
     info:
