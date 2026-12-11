@@ -205,10 +205,12 @@ final class DeadboltIOSTests: XCTestCase {
     }
 
     func testPassphraseMeterMatchesTheDesktop() {
-        XCTAssertEqual(PassphraseStrength(valid: false, score: 0).bars, 0)
-        XCTAssertEqual(PassphraseStrength(valid: false, score: 1).bars, 1)
-        XCTAssertEqual(PassphraseStrength(valid: true, score: 2).bars, 2)
-        XCTAssertEqual(PassphraseStrength(valid: true, score: 4).bars, 3)
+        XCTAssertEqual(PassphraseStrength(score: 0).bars, 0)
+        XCTAssertEqual(PassphraseStrength(score: 1).bars, 1)
+        XCTAssertTrue(PassphraseStrength(score: 1).isWeak)
+        XCTAssertEqual(PassphraseStrength(score: 2).bars, 2)
+        XCTAssertFalse(PassphraseStrength(score: 2).isWeak)
+        XCTAssertEqual(PassphraseStrength(score: 4).bars, 3)
     }
 
     func testVaultNamesNormalizeToTheCoreRule() {

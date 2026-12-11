@@ -19,7 +19,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
 use std::time::{Duration, Instant};
 
-use deadbolt_core::health::{PassphraseStrength, passphrase_strength};
 use deadbolt_core::{DeviceId, VaultId};
 use deadbolt_engine::Engine;
 use deadbolt_engine::clock::Clock;
@@ -655,18 +654,14 @@ impl MobileSession {
     }
 }
 
-/// Refuses a new device passphrase shorter than 8 characters or too easy to
-/// guess, as `mobile_check_passphrase_strength` reports it.
+/// Refuses only an empty device passphrase.
 pub(crate) fn check_new_passphrase(passphrase: &str) -> Result<()> {
-    match passphrase_strength(passphrase) {
-        PassphraseStrength::TooShort => Err(MobileError::InvalidInput {
-            message: "passphrase must be at least 8 characters".into(),
-        }),
-        PassphraseStrength::Weak => Err(MobileError::InvalidInput {
-            message: "passphrase is too easy to guess".into(),
-        }),
-        PassphraseStrength::Fair | PassphraseStrength::Strong => Ok(()),
+    if passphrase.is_empty() {
+        return Err(MobileError::InvalidInput {
+            message: "passphrase is empty".into(),
+        });
     }
+    Ok(())
 }
 
 /// This device's name as stored: cleaned, `iPhone` when nothing is left.

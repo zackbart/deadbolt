@@ -108,12 +108,15 @@ struct PassphraseStrength {
     let bars: Int
     let label: LocalizedStringResource
 
-    init(valid: Bool, score: UInt8) {
-        switch (valid, score) {
-        case (false, 0): (bars, label) = (0, "Too short")
-        case (false, _): (bars, label) = (1, "Weak")
-        case (true, 3...): (bars, label) = (3, "Strong")
+    let isWeak: Bool
+
+    init(score: UInt8) {
+        switch score {
+        case 0: (bars, label) = (0, "Too short")
+        case 1: (bars, label) = (1, "Weak")
+        case 3...: (bars, label) = (3, "Strong")
         default: (bars, label) = (2, "Fair")
         }
+        isWeak = score < 2
     }
 }

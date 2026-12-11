@@ -175,12 +175,12 @@ struct FirstPassphraseView: View {
     /// The desktop's meter: three bars and a word, or the mismatch.
     @ViewBuilder private var strength: some View {
         if let check {
-            let strength = PassphraseStrength(valid: check.valid, score: check.score)
+            let strength = PassphraseStrength(score: check.score)
             HStack(spacing: 8) {
                 HStack(spacing: 3) {
                     ForEach(0..<3, id: \.self) { index in
                         Capsule()
-                            .fill(index < strength.bars ? (check.valid ? AnyShapeStyle(.green) : AnyShapeStyle(.orange)) : AnyShapeStyle(.quaternary))
+                            .fill(index < strength.bars ? (strength.isWeak ? AnyShapeStyle(.orange) : AnyShapeStyle(.green)) : AnyShapeStyle(.quaternary))
                             .frame(width: 24, height: 4)
                     }
                 }

@@ -183,7 +183,7 @@ impl MobilePendingJoin {
 
     /// Sets this device up with `passphrase` on the key that joined, stores
     /// what arrived, and returns the unlocked session. A passphrase that's
-    /// too short or weak is refused and the vault keeps waiting.
+    /// that is empty is refused and the vault keeps waiting.
     pub fn finish(&self, data_dir: String, passphrase: String) -> Result<Arc<MobileSession>> {
         let passphrase = Zeroizing::new(passphrase);
         self.finish_with_params(Path::new(&data_dir), None, &passphrase, KdfParams::DEFAULT)

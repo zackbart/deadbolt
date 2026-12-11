@@ -70,9 +70,9 @@ fn a_new_device_keeps_the_vault_in_memory_until_its_passphrase() {
             continue;
         }
 
-        // A weak passphrase is refused and the vault keeps waiting.
+        // An empty passphrase is refused and the vault keeps waiting.
         assert!(matches!(
-            pending.finish_with_params(&store, None, "password", KdfParams::FAST_TEST),
+            pending.finish_with_params(&store, None, "", KdfParams::FAST_TEST),
             Err(MobileError::InvalidInput { .. })
         ));
         assert!(pending.has_arrived());
