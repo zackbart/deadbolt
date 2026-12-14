@@ -11,6 +11,7 @@
 // dwell (see ui/dom.ts) before it does anything.
 
 
+import { reportDiagnostic } from "./diagnostics"
 import { passkeyCard, passkeyFocus } from "./ui/passkey"
 import type { FieldRole, MenuLoadReply, MenuRefresh, PasskeyReply, PickReply, SignInReply, Status, StatusChanged, SurfaceMode, UnlockReply } from "./messages"
 import { provider as providerOf } from "./signin"
@@ -21,7 +22,7 @@ import { animateTo, epochNow, MENU_MOTION, MORPH_CSS, reducedMotion, spring, Spr
 import { iconKey, onIconSettings, type StoredIcon } from "./ui/icon-store"
 import { chipLabelMax, onFold, pillBox, placePill, setPillGeometry } from "./ui/pill-frame"
 import { repaintTile, siteTile } from "./ui/site-icon"
-import { FILLED_STAYS_MS, renderOffer, REPLAY_MS, ROW, type OfferState } from "./menu/offer"
+import { FILLED_STAYS_MS, OFFER_RADIUS, renderOffer, REPLAY_MS } from "./menu/offer"
 import { lift, onCurtain, onCurtainEnd, type LiftHost } from "./menu/curtain-view"
 import { ARROW, CORNER_ROW, CORNER_WIDTH, cornerWords, dismissButton, LISTED_HEIGHT, ROW_GAP, type Dismiss } from "./menu/corner"
 import { foldInto } from "./menu/fold-view"
@@ -39,7 +40,7 @@ const rowsEl = document.getElementById("rows")!
 const highlightEl = document.getElementById("highlight")!
 /** The shell's band: Deadbolt, the site, and on the corner offer its ×. */
 const band = document.getElementById("band")!
-/** A quiet line under the list, only when there's something to say ("Pick again in a moment."). */
+/** A quiet line under the list for errors and notices. */
 const foot = document.getElementById("foot")!
 /** The band's right end: where a pick goes ("On shop.com"), or the site the logins are for. */
 const siteEl = document.getElementById("site")!
@@ -80,7 +81,18 @@ let signsIn = new Set<string>()
 let lockedSite = ""
 /** When the user last pressed a key or pointer in the menu: what a pick is judged at. */
 let pressedAt = -Infinity
-const dwell = new Dwell(500)
+// Keep the rows legible for the entire pre-press dwell. An early press
+// must never be queued, nor resize the frame and restart its own wait.
+let readyTimer: number | undefined
+function waiting(until: number | null) {
+  clearTimeout(readyTimer)
+  rowsEl.setAttribute("aria-busy", "true")
+  if (until !== null) readyTimer = window.setTimeout(() => {
+    if (dwell.settled(performance.now())) rowsEl.removeAttribute("aria-busy")
+  }, Math.max(0, until - performance.now()) + 1)
+}
+const dwell = new Dwell(500, waiting)
+waiting(null)
 watchVisibility(dwell)
 /** The intended viewport and the parent's post-layout scale verdict, over its private channel. */
 let geometry: { offerMax: number; width: number; height: number; dpr: number; visible: boolean; version: number } | null = null
@@ -252,7 +264,7 @@ function rowWords(item: Row, i: number): [HTMLElement, string, string] {
     const line = card.brand && card.title !== card.brand ? card.title : card.cardholder || card.title
     return [avatar(card.brand || card.title, icon("card")), cardLine(card), line]
   }
-  if ("generate" in item) return [avatar("", icon("key")), "Use a strong password", "Saved only if you sign up with it"]
+  if ("generate" in item) return [avatar("", icon("key")), "Use a strong password", "You choose whether to save it"]
   if ("unlock" in item) {
     const { unlock } = item
     // The corner offer's one row while locked: Deadbolt's keyhole for its tile (it has no band to say Deadbolt), what's locked, and where (its Unlock button says the rest, see row).
@@ -315,14 +327,19 @@ function row(item: Row, i: number): HTMLElement {
     press(r)
     highlight()
   })
-  r.addEventListener("pointermove", (e) => {
+  const hover = (e: PointerEvent) => {
     // The corner offer's rows light only for the person's own pointer moving, not one resting where it came in, nor replayed as the frame grew.
-    if (universal && !moving(e)) return
+    if (universal) {
+      if (!moving(e)) return
+      pointerHere()
+    }
     if (active === i && !highlightEl.hidden) return
     active = i
     // The pointer is the user's own hand: the highlight lands under it at once.
     highlight()
-  })
+  }
+  r.addEventListener("pointerenter", hover)
+  r.addEventListener("pointermove", hover)
   return r
 }
 
@@ -476,6 +493,9 @@ function narrow(text: string) {
   if (mode !== "accounts" || !accounts.length) return
   const rows = Array.from(rowsEl.querySelectorAll<HTMLElement>("button.row"))
   const shown = (r: HTMLElement) => !r.hidden && !r.classList.contains("leaving")
+  // Filtering without changing the visible rows moves nothing. In particular,
+  // a prefilled username mustn't add an animation delay to the pick guard.
+  if (rows.every((r, i) => shown(r) === matches(accounts[i], query))) return
   const before = new Map(rows.filter(shown).map((r) => [r, r.getBoundingClientRect().top]))
   const reduced = reducedMotion()
   rows.forEach((r, i) => {
@@ -565,6 +585,7 @@ function showStatus(status: Status, unlock = false, corner = false, site = "") {
     rowsEl.replaceChildren(notice(icon("lock"), "Deadbolt is locked", "Unlock it in the app, then come back"))
     say(unlockSaid)
   } else if (status.state === "ready") {
+    reportDiagnostic({ type: "db:diag", event: "menu_failed", reason: "failed", corner: universal })
     // Deadbolt is fine and the list still didn't load: the load itself failed, so say that, not that it's gone.
     rowsEl.replaceChildren(notice(icon("plug"), "Couldn't load logins", "Try again."))
     say("")
@@ -591,8 +612,12 @@ async function pick(i: number) {
   const a = accounts[i]
   if (!a || busy || mode !== "accounts" || !matches(a, query)) return
   if (!pressedScale || !dwell.settled(pressedAt)) {
+    reportDiagnostic({ type: "db:diag", event: "pick_refused", reason: !pressedScale || !dwell.visible ? "obscured" : "settling", corner: universal })
     relax()
-    return say(pressedScale && dwell.visible ? "Pick again in a moment." : COVERED)
+    if (!pressedScale || !dwell.visible) return say(COVERED)
+    // Announce without adding a line below the menu: expanding over a
+    // neighbouring field would itself move the next pick.
+    return announce("The menu just opened. Choose again when it’s ready.")
   }
   busy = true
   const passkey = "passkey" in a
@@ -603,6 +628,7 @@ async function pick(i: number) {
   const prevSub = pendingSub?.textContent ?? null
   if (pendingSub && universal) pendingSub.textContent = signing ? "Signing in…" : "Filling…"
   if (!(await confirmScale(pressedAt))) {
+    reportDiagnostic({ type: "db:diag", event: "pick_refused", reason: "obscured", corner: universal })
     if (pendingSub && prevSub !== null) pendingSub.textContent = prevSub
     idle()
     relax()
@@ -854,6 +880,7 @@ let dismiss: Dismiss | null = null
  */
 function cornerAway() {
   pointerAway = true
+  lastPointer = null
   dismiss?.away()
   quiet()
 }
@@ -862,17 +889,40 @@ function cornerAway() {
 function quiet() {
   if (universal && !(document.hasFocus() && document.activeElement === rowsEl)) highlightEl.hidden = true
 }
-band.addEventListener("pointermove", (e) => moving(e) && quiet())
+const quietBand = (e: PointerEvent) => {
+  if (!moving(e)) return
+  pointerHere()
+  quiet()
+}
+band.addEventListener("pointerenter", quietBand)
+band.addEventListener("pointermove", quietBand)
 rowsEl.addEventListener("pointerleave", (e) => e.isTrusted && quiet())
 // Keyboard focus coming into the list (Tab, or ↓ in the field) lights its active row; a press takes none (see the mousedown handler).
 rowsEl.addEventListener("focus", (e) => e.isTrusted && universal && highlight())
+
+/** Last pointer coordinates seen in the corner offer, so OOPIF events with movementX/Y === 0 still register real moves. */
+let lastPointer: { x: number; y: number } | null = null
+/** When the corner offer opened: suppresses initial stationary pointer replays on open (paired with resizedAt). */
+let cornerOpenedAt = -Infinity
 
 /**
  * The person's own pointer moving, not the browser replaying where it was
  * after the frame changed size, nor a pointer resting where the offer came
  * in (see the save offer's real()).
  */
-const moving = (e: PointerEvent) => e.isTrusted && (e.movementX !== 0 || e.movementY !== 0) && (!pointerAway || e.timeStamp - resizedAt > REPLAY_MS)
+function moving(e: PointerEvent): boolean {
+  if (!e.isTrusted) return false
+  const sameSpot = lastPointer !== null && e.clientX === lastPointer.x && e.clientY === lastPointer.y
+  const moved = e.movementX !== 0 || e.movementY !== 0 || (lastPointer !== null && !sameSpot)
+  if (!pointerAway) {
+    lastPointer = { x: e.clientX, y: e.clientY }
+    return true
+  }
+  const settled = e.timeStamp - Math.max(resizedAt, cornerOpenedAt) > REPLAY_MS
+  const ok = moved || (settled && !sameSpot)
+  lastPointer = { x: e.clientX, y: e.clientY }
+  return ok
+}
 
 /** Where a corner list that scrolls is in its logins: a thin thumb at the tray's edge (see fadeEdges). */
 const thumb = h("div", { class: "scroll-thumb", "aria-hidden": "true", hidden: "" })
@@ -911,7 +961,9 @@ rowsEl.parentElement!.addEventListener("scroll", fadeEdges, { passive: true })
  * puts it away for this page load (menu/corner.ts).
  */
 function showUniversal() {
-  // Quiet until the pointer is on a row (its own pointermove lights it), or the keyboard is in the list.
+  cornerOpenedAt = performance.now()
+  lastPointer = null
+  // Quiet until the pointer is on a row (its own pointerenter/pointermove lights it), or the keyboard is in the list.
   quiet()
   // It fills its frame, so its rows changing (an unlock listing the logins) resize nothing by themselves: it says its size.
   report()
@@ -1020,7 +1072,6 @@ function showNotice(notice: Extract<MenuLoadReply, { kind: "notice" }>) {
 
 // ---- The save offer --------------------------------------------------------------
 
-let getOfferState: () => OfferState = () => "compact"
 /** Re-measures the offer and tells the parent its size (see report). */
 let offerSize: () => { width: number; height: number } = () => ({ width: 0, height: 0 })
 
@@ -1057,7 +1108,6 @@ function showOffer(offer: Extract<MenuLoadReply, { kind: "offer" }>) {
     },
     offer,
   )
-  getOfferState = handles.state
   offerSize = handles.size
   tuck = handles.tuck
   away = handles.away
@@ -1137,7 +1187,7 @@ async function claim(offered: string, origin: string, channel: MessagePort | und
           // edge; a pill keeps its own (100% 0, menu.css .pill), so it never grows
           // across the field from its far end.
           if (el === surface) el.style.transformOrigin = corner ? "100% 0" : origin
-          if (corner && mode === "save" && getOfferState() === "compact") el.style.borderRadius = `${ROW / 2}px`
+          if (corner && mode === "save") el.style.borderRadius = `${OFFER_RADIUS}px`
           const anim = el.animate(
             reducedMotion()
               ? [{ opacity: 0 }, { opacity: 1 }]
@@ -1171,8 +1221,8 @@ async function claim(offered: string, origin: string, channel: MessagePort | und
         }
         // Only "visible" coming back isn't a move: the parent restarted the
         // wait (a new version) when it changed, not again on recovery.
-        const back = !!was && now.visible && !was.visible && was.offerMax === now.offerMax && was.width === now.width && was.height === now.height && was.dpr === now.dpr && was.version === now.version
-        if (!back) dwell.moved(performance.now())
+        if (!was || !now.visible || was.width !== now.width || was.height !== now.height ||
+            was.dpr !== now.dpr || was.version !== now.version) dwell.moved(performance.now())
       } else if (data?.type === "db:pill-geometry") {
         applyPillGeometry(data as Parameters<typeof setPillGeometry>[0])
         gotPillGeometry?.()
@@ -1187,7 +1237,7 @@ async function claim(offered: string, origin: string, channel: MessagePort | und
       else if (data?.type === "db:curtain" && mode === "pill") onCurtain((e.data as { plan: CurtainPlan | FoldPlan }).plan)
       else if (data?.type === "db:curtain-end") onCurtainEnd()
       else if (data?.type === "db:filter" && typeof data.query === "string") narrow(data.query)
-      // The pointer near the offer pauses its bar, as being on it does.
+      // The pointer near the offer pauses its time, as being on it does.
       else if (data?.type === "db:near") document.body.classList.toggle("near", data.near === true)
       else if (data?.type === "db:tuck") tuck()
       else if (data?.type === "db:away") universal && mode === "accounts" ? cornerAway() : away()

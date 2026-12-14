@@ -36,8 +36,6 @@ export function svg(markup: string): Element {
 }
 
 export const ICONS = {
-  /** The app icon: the site's keyhole, red on black (crates/app/scripts/icon.swift). */
-  deadbolt: `<svg viewBox="0 0 1024 1024" aria-hidden="true"><rect x="60" y="60" width="904" height="904" rx="200" fill="#090909"/><circle cx="512" cy="382" r="160" fill="#f02e29"/><path d="M451 490h122l59 290H392Z" fill="#f02e29"/></svg>`,
   keyhole: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="4.1" fill="currentColor"/><path d="M10.4 11.4h3.2l1.5 7.5H8.9Z" fill="currentColor"/></svg>`,
   lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg>`,
   plug: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v4M15 3v4M6.5 7h11v3.5a5.5 5.5 0 0 1-11 0Z"/><path d="M12 16v5"/></svg>`,
@@ -87,12 +85,13 @@ export class Dwell {
   private movedAt = -Infinity
   private changes = 0
 
-  constructor(readonly ms = 500) {}
+  constructor(readonly ms = 500, private onChange?: (readyAt: number | null) => void) {}
 
   /** An observer reading taken at `at` (a performance.now() time). */
   seen(visible: boolean, at: number) {
     this.since = visible ? Math.max(at, this.movedAt) : null
     this.changes++
+    this.onChange?.(this.since === null ? null : this.since + this.ms)
   }
 
   /** The menu's frame moved or changed size at `at`. */
@@ -100,6 +99,7 @@ export class Dwell {
     this.movedAt = Math.max(this.movedAt, at)
     if (this.since !== null) this.since = Math.max(this.since, at)
     this.changes++
+    this.onChange?.(this.since === null ? null : this.since + this.ms)
   }
 
   get visible(): boolean {
@@ -227,7 +227,7 @@ const partlyVisible = (e: IntersectionObserverEntry) => (e as IntersectionObserv
  * closed: no v2 visibility, an error or no answer means no. Adapted from
  * Foyer's menu and dialog.
  */
-export function visibleNow(timeoutMs = 1000, target: Element = document.body, partly = false): Promise<boolean> {
+export function visibleNow(timeoutMs = 1000, target: Element = document.body, partly = false, decorated?: () => boolean): Promise<boolean> {
   return new Promise((resolve) => {
     let observer: IntersectionObserver | undefined
     const finish = (visible: boolean) => {
@@ -239,7 +239,16 @@ export function visibleNow(timeoutMs = 1000, target: Element = document.body, pa
     try {
       observer = new IntersectionObserver(
         (entries) => {
-          finish((partly ? partlyVisible : fullyVisible)(entries[entries.length - 1]))
+          const e = entries.at(-1) as (IntersectionObserverEntry & { isVisible?: boolean }) | undefined
+          if (!e) return finish(false)
+          // Only an actual v2 occlusion on a wholly intersecting field may
+          // use a stricter local paint audit. Missing v2 or timeout fails.
+          try {
+            finish((partly ? partlyVisible : fullyVisible)(e) ||
+              (!!decorated && e.isVisible === false && e.intersectionRatio >= 0.99 && decorated()))
+          } catch {
+            finish(false)
+          }
         },
         { threshold: [0, 0.5, 0.9, 1], trackVisibility: true, delay: 100 } as IntersectionObserverInit,
       )

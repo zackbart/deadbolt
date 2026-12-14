@@ -42,7 +42,7 @@ import { createHoldController } from "./inline/hold"
 import { atEnd, scoped } from "./lifetime"
 import { readPageIcon } from "./site-icon"
 import { fillable, ownValue, successor, visibleBox } from "./fill"
-import { fieldRules, keptGenerated } from "./generate"
+import { editedGeneration, fieldRules, keptGenerated } from "./generate"
 import { learning } from "./learn"
 import { deepActiveElement, eventTarget, markOwnHost } from "./shadow"
 import {
@@ -434,8 +434,8 @@ function openMenu(el: FormControl | null, t: string, rows: number, as: SurfaceMo
   sheet.replaceSync(":host(:not(:popover-open)) { display: none !important }")
   root.adoptedStyleSheets = [sheet]
   const cornerOffer = as === "save" || as === "signin"
-  // The save offer comes in as its compact pill; the sign-in offer is the list's shell, with the list's corners.
-  const radius = as === "save" ? SAVE_GUESS.height / 2 : as === "signin" ? CORNER_RADIUS : RADIUS
+  // The save offer comes in as its compact pill, with the corners its card has open (menu/offer.ts OFFER_RADIUS); the sign-in offer is a card of its own.
+  const radius = as === "signin" ? CORNER_RADIUS : RADIUS
   frame = document.createElement("iframe")
   // No token in the URL: the menu asks for it (see onMenuReady).
   frame.src = chrome.runtime.getURL("menu.html")
@@ -855,6 +855,7 @@ async function maybeOpen(el: FormControl, how: Asked = "focus", scanned = false)
   const kind = state.kind()
   const generating = t.role === "new-password"
   if (generating && !(kind && GENERATE_KINDS.includes(kind))) return
+  if (generating && state.targets().some(f => f.role === "new-password" && f.el.value)) return
   querying = (async () => {
     // In a frame, the background opens the menu in the top page, under where the field shows (see Autofill.query).
     const at = isTop ? undefined : fillable(el) ? visibleBox(el) : null
@@ -866,7 +867,7 @@ async function maybeOpen(el: FormControl, how: Asked = "focus", scanned = false)
     // page put there itself mustn't decide whether a menu shows.
     const later = t.role === "password" || t.role === "otp"
     const box = later ? state.targets().find((x) => IDENTIFIER_ROLES.includes(x.role))?.el : undefined
-    const named = box ? (await ownValue(box, box.value))?.slice(0, 500) : undefined
+    const named = box ? ownValue(box, box.value)?.slice(0, 500) : undefined
     // On a provider's own password step (accounts.google.com), the account
     // it shows narrows the menu too; the background checks the host again
     // and never hides the menu for it.
@@ -913,7 +914,7 @@ async function maybeOpenForms(el: FormControl, explicit: boolean) {
  */
 function syncKeyhole(el: Element | null = deepActiveElement()) {
   const role = el instanceof HTMLInputElement && !el.readOnly && !el.disabled && !learning() ? targetFor(el)?.role : undefined
-  if (role && MENU_ROLES.includes(role)) showKeyhole(el as HTMLInputElement, keyholePressed, () => isTop && !!host && mode === "pill")
+  if (role && MENU_ROLES.includes(role) && !(role === "new-password" && state.targets().some(f => f.role === role && f.el.value))) showKeyhole(el as HTMLInputElement, keyholePressed, () => isTop && !!host && mode === "pill")
   else hideKeyhole()
 }
 
@@ -956,6 +957,8 @@ function onInput(event: Event) {
   if (!event.isTrusted) return
   const el = eventTarget(event)
   if (!(el instanceof HTMLInputElement)) return
+  const generated = editedGeneration(el)
+  if (generated) void send({ type: "db:generated-edited", generated })
   if (!el.value) {
     quiet.delete(el)
     byHand.delete(formOf(el))
@@ -989,7 +992,7 @@ function clearAway() {
  * The pointer moving in the page: it isn't over the corner offer (the page
  * gets no events over the frame, and the frame none as the pointer leaves
  * it), which the offer needs to know to close again (see menu.ts). Coming
- * near the save offer pauses its bar, as being on it does.
+ * near the save offer pauses its time, as being on it does.
  */
 function onPointerMove(event: PointerEvent) {
   if (!host || (mode !== "save" && mode !== "signin") || !lastTarget || !event.isTrusted) return
@@ -1326,7 +1329,7 @@ export function initMenu(page: PageState) {
         })
         return true
       case "db:generated":
-        keptGenerated(String(message.generated))
+        if (!keptGenerated(message.generated)) void send({ type: "db:generated-edited", generated: message.generated })
         return void respond(true)
       case "db:menu-gone":
         framedGone(false)

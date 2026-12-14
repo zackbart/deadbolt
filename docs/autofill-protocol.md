@@ -53,6 +53,31 @@ Exceeding a bucket or queue cap returns `error` with `code: "rate_limited"`.
 
 ## Messages
 
+### One-way diagnostics
+
+`{"type":"diag","data":{"event":"fill_refused","surface":"agent","reason":"no_form","roles":[]}}`
+is a notice, with no request ID, reply or vault access. The native build
+posts it only on an existing port. Both ends admit a burst of 32 and refill
+one per 250 ms. The host drops notices over 1 KiB, malformed notices and
+overflow from a separate 32-slot queue.
+
+To diagnose a missed fill or save, run `deadbolt debug telemetry on` and
+reload the native extension so a new host reads the setting. With loopback
+telemetry enabled, the host writes private JSON lines to `extension.log`
+beside `daemon.log` (8 MiB, one rotation). Look for `browser.ext.*` spans
+under `deadbolt` in the local collector (`motel why deadbolt`). Refusals,
+failures, exceptions and dropped saves have error status. Run
+`deadbolt debug telemetry off` and reload to stop. The loopback endpoint
+environment override takes precedence as for the daemon.
+
+Only the local file and the worker's in-memory history can include an HTTP(S)
+origin and a coarse route: at most four segments, with unrecognized segments
+replaced by `:id`. Traces use fixed labels, counts and bundle line numbers.
+No exception message, stack, form value, query or fragment is recorded.
+In either Chromium build, `deadboltDiagnostics()` in the service worker's
+DevTools console returns the newest 100 admitted events. The standalone
+build has no native port, so its history ends with the worker.
+
 ### `hello`
 
 Starts the daemon if needed (never unlocks it) and reports host status and
@@ -172,9 +197,10 @@ Maps to `Command::SiteSave` or (when `entry.signIn` is set) `Command::SiteLink`.
 - `entry.title`: 1–128 chars; `entry.url`: fillable URL `<= 2048` bytes on
   `origin`'s site (`domain_mismatch` otherwise).
 - Without `ref`: creates a login in the default vault (`password` or
-  `generated`), or with `entry.signIn: { provider, account }` creates a
-  passwordless `sign-in-with` / `sign-in-account` login in `account`'s vault
-  when `account` is saved at a known provider sign-in host.
+  `generated`), or with `entry.signIn: { provider, account? }` creates a
+  passwordless `sign-in-with` login (in `account`'s vault with
+  `sign-in-account` when `account` is given and saved at a known provider
+  sign-in host, or in the default vault when provider-only).
 - With `ref`: updates only that login's password (`created: false`).
 
 ### `forms`, `fill-form`, `save-form` — identities and payment cards

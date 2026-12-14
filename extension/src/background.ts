@@ -2,10 +2,12 @@
 // (bg/local.ts: crates/ext-core in an offscreen document's worker). It
 // answers the content scripts, the inline menu, the popup and the vault page.
 //
-// An e2e build for the fake-host suite (scripts/build.ts --e2e) talks to a
-// native host instead (bg/host.ts): DEADBOLT_NATIVE is false in every other
-// build, and that code drops out.
+// An e2e build for the fake-host suite (scripts/build.ts --e2e) and a
+// native-host build (--native) talk to a native host instead (bg/host.ts):
+// DEADBOLT_NATIVE is false in every other build, and that code drops out.
 
+import { watchErrors } from "./diagnostics"
+import { diag, diagnostics, failure } from "./bg/diag"
 import { AgentLogins } from "./bg/agent"
 import { Autofill } from "./bg/autofill"
 import { listenFillDoors } from "./bg/doors"
@@ -33,11 +35,14 @@ import { ownVault, type PopupForms, type PopupReply, type Status, type StatusCha
 import { providerOrigins } from "./signin"
 
 // A build-time constant (scripts/build.ts; test/setup.ts sets it for tests):
-// false in every build but the fake-host e2e one, where the branches that
+// false in every build but the fake-host e2e and --native ones, where the branches that
 // reach bg/host.ts are kept. Anywhere else they, and bg/host.ts, drop out of
 // the bundle.
 declare const DEADBOLT_NATIVE: boolean
 const host: Host | LocalVault = DEADBOLT_NATIVE ? new Host() : new LocalVault()
+if (DEADBOLT_NATIVE) diagnostics.post = notice => (host as Host).postDiagnostic(notice)
+Object.assign(globalThis, { deadboltDiagnostics: () => diagnostics.recent() })
+watchErrors("background.js", (reason, line) => diag("bg_error", "bg", reason, undefined, { line }))
 const autoLock = host instanceof LocalVault ? new AutoLocker(() => host.lock()) : undefined
 if (host instanceof LocalVault && autoLock) {
   host.used = () => autoLock.used()
@@ -59,11 +64,12 @@ learner.listen()
 const forms = new Forms(host)
 const siteIcons = new SiteIcons(host)
 const sso = new ManualSso(host, providers, saver)
-autofill.notedFill = (tabId, origin, account) => sso.notedFill(tabId, origin, account)
-const universal = new UniversalSignIn(host, autofill, (tabId) => saver.pending(tabId) !== undefined || autofill.menuOpen(tabId), providers)
+autofill.notedGenerated = (target, source, id) => saver.noteGenerated(target, source, id)
+autofill.notedFill = (target, account) => void sso.notedFill(target, account)
+const universal = new UniversalSignIn(host, autofill, (tabId) => saver.occupiesCorner(tabId) || autofill.menuOpen(tabId), providers)
 autofill.signedOut = (target, framed, agent) => universal.signedOutNow(target, framed, agent)
 autofill.framedReported = (tabId) => void universal.recheck(tabId)
-autofill.dismissOffer = (tabId) => universal.dismissOffer(tabId)
+saver.dismissSignIn = autofill.dismissOffer = (tabId) => universal.dismissOffer(tabId)
 autofill.onMenuClosed = (tabId) => universal.menuClosed(tabId)
 autofill.onListInvalidated = (origin) => universal.forgetList(origin)
 // An app's own navigation (history.pushState) is a new page without a
@@ -178,10 +184,12 @@ async function handle(message: ToBackground, sender: chrome.runtime.MessageSende
       if (sender.tab?.id !== undefined && sender.frameId !== 0 && message.explicit !== true && message.force !== true && universal.showing(sender.tab.id)) return { rows: 0, deferred: true }
       return autofill.query(sender, message.roles, message.focused, message.form, message.explicit === true || message.force === true, message.identifier, message.again === true, message.kind, message.rules, message.pageAccount, message.box, message.asksNew, message.teach === true)
     case "db:page":
-      if (Array.isArray(message.roles)) saver.page(sender, message.kind, message.roles)
-      return autofill.page(sender, message.kind, message.roles, message.form, message.stepped === true, message.idEmpty === true, message.asksNew === true).then((accepted) => {
-        if (accepted && sender.tab?.id !== undefined) agentLogins?.settled(sender.tab.id, sender.frameId ?? 0)
-      })
+      return Promise.all([
+        Array.isArray(message.roles) && saver.page(sender, message.kind, message.roles),
+        autofill.page(sender, message.kind, message.roles, message.form, message.stepped === true, message.idEmpty === true, message.asksNew === true).then((accepted) => {
+          if (accepted && sender.tab?.id !== undefined) agentLogins?.settled(sender.tab.id, sender.frameId ?? 0)
+        }),
+      ]).then(() => {})
     case "db:forms-query":
       return forms.query(sender, message.kind, message.form, message.section, message.explicit === true, message.box, message.roles)
     case "db:forms-page":
@@ -191,10 +199,14 @@ async function handle(message: ToBackground, sender: chrome.runtime.MessageSende
       await saver.settled(sender)
       return sso.settled(sender)
     case "db:sso-account":
-      return sso.notedAccount(sender, message.account)
+      return sso.notedAccount(sender, message.account, message.chooser !== false)
+    case "db:sso-intent":
+      return sso.notedIntent(sender, message.provider)
     case "db:capture":
-      await sso.notedCapture(sender, message)
-      return saver.capture(sender, message)
+      await Promise.all([saver.capture(sender, message), sso.notedCapture(sender, message)])
+      return
+    case "db:generated-edited":
+      return saver.edited(sender, message.generated)
     case "db:failed":
       return saver.failed(sender, message.submission)
     case "db:form-capture":
@@ -259,17 +271,20 @@ async function handle(message: ToBackground, sender: chrome.runtime.MessageSende
       return autofill.menuResize(message.token, Number(message.height), sender, message.width, message.mode)
     case "db:surface-choose":
       return ["save", "later", "never", "new"].includes(message.choice) && saver.ownsSurface(message.token)
-        ? saver.surfaceChoose(message.token, sender, message.choice)
+        ? saver.surfaceChoose(message.token, sender, message.choice, message.accountRef)
         : { ok: false, message: "This offer has expired.", gone: true }
     case "db:popup-load": {
       if (!fromExtensionPage(sender, "popup.html")) return null
       // Its cards and addresses load beside its logins, for the origin the logins did.
       await host.reconnectNow()
+      // The local unlock and setup screens don't need a page scan.
+      if (!DEADBOLT_NATIVE && host.status.state !== "ready") return { status: host.status, accounts: [] }
       // First: a tab given its script here has reported its forms by the time they're read below, so this very popup offers to fill them.
       const unreachable = await unreachableTab(message.tabId, host.status.state)
-      const origin = host.status.state === "ready" ? (await topTarget(message.tabId)).target?.origin : undefined
+      const page = await topTarget(message.tabId)
+      const origin = host.status.state === "ready" ? page.target?.origin : undefined
       const [reply, formItems]: [PopupReply, PopupForms | undefined] = await Promise.all([
-        autofill.popupLoad(message.tabId),
+        autofill.popupLoad(message.tabId, page),
         origin ? forms.popupState(message.tabId, origin, autofill.showsLogin(message.tabId)) : undefined,
       ])
       if (unreachable && !reply.unfillable) reply.unreachable = true
@@ -299,7 +314,7 @@ async function handle(message: ToBackground, sender: chrome.runtime.MessageSende
       return fromExtensionPage(sender, "popup.html") ? forms.popupCopyCard(message.tabId, String(message.ref), message.field) : { ok: false, message: "" }
     case "db:popup-offer":
       return fromExtensionPage(sender, "popup.html") && ["save", "later", "never", "new"].includes(message.choice)
-        ? saver.choose(message.tabId, String(message.id), message.choice)
+        ? saver.choose(message.tabId, String(message.id), message.choice, message.accountRef)
         : { ok: false, message: "" }
     case "db:popup-saving-on":
       return fromExtensionPage(sender, "popup.html") ? saver.savingOn(message.tabId) : false
@@ -342,6 +357,15 @@ async function handle(message: ToBackground, sender: chrome.runtime.MessageSende
 
 chrome.runtime.onMessage.addListener((message: ToBackground, sender, respond) => {
   if (typeof message?.type !== "string" || !message.type.startsWith("db:") || message.type === ("db:status" as string)) return
+  if (message.type === "db:diag") {
+    if (sender.id !== chrome.runtime.id || sender.tab?.incognito) return
+    if (message.event === "content_error") {
+      diag("content_error", "content", message.reason, sender.url, { line: message.line })
+    } else if (fromExtensionPage(sender, "menu.html")) {
+      diag(message.event, message.corner ? "corner" : "inline", message.reason, sender.tab?.url)
+    }
+    return
+  }
   // A worker that just woke for a page's own message has no record of the tab's
   // top page: take this one, so the page's next history move is measured from it
   // and a re-render of the same URL isn't a new page (see bg/pages.ts).
@@ -356,7 +380,8 @@ chrome.runtime.onMessage.addListener((message: ToBackground, sender, respond) =>
       // the user may be done, so ask the reloader (nothing pending costs a look).
       void reloader.idle()
     },
-    () => {
+    (err) => {
+      diag("bg_error", "bg", failure(err))
       respond(null)
       void reloader.idle()
     },
@@ -378,6 +403,9 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   pages.forget(tabId)
   // A closed tab's menu, offer or ceremony is done: the next idle boundary for a waiting reload.
   void reloader.idle()
+})
+chrome.webNavigation.onBeforeNavigate.addListener((d) => {
+  sso.beforeNavigate(d)
 })
 chrome.webNavigation.onCommitted.addListener((d) => {
   agentLogins?.navigated(d)
