@@ -106,7 +106,9 @@ enum AutoFillPublisher {
         try manifest.save(to: manifestURL)
         AppGroup.protectDirectoryRecursively(at: dataDir)
 
-        let records = try session.listAutofillIdentities().flatMap(Self.records(for:))
+        let records = try session.listAutofillIdentities()
+            .filter { kept.contains($0.vaultId) }
+            .flatMap(Self.records(for:))
         status.packExpiry = manifest.vaults.map(\.expiresUnix).min().map { Date(timeIntervalSince1970: TimeInterval($0)) }
         status.finishedAt = Date()
         return RefreshOutcome(status: status, records: records, complete: status.failures.isEmpty)

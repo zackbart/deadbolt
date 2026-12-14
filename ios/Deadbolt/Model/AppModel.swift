@@ -89,6 +89,8 @@ final class AppModel {
     private(set) var vaults: [MobileVaultInfo] = [] {
         didSet { if vaults.isEmpty != oldValue.isEmpty { updatePresentations() } }
     }
+    private(set) var archivedVaultIDs: Set<String> = []
+    private(set) var showsArchivedVaults = false
     private(set) var vaultsLoaded = false
     var selectedVaultId: String?
     /// New vault… or Join a vault…, opened from the vault switcher.
@@ -196,7 +198,7 @@ final class AppModel {
     private var networkTail: Task<Void, Never>?
     /// What the next AutoFill refresh covers: these vaults, or nil for all.
     private var pendingVaults: Set<String>? = []
-    private var pendingRemote = false
+    private(set) var pendingRemote = false
     private var isActive = true
     /// Back from the background since the last active phase: sync once.
     private var wasInBackground = false
@@ -324,9 +326,14 @@ final class AppModel {
         vault: String? = nil, _ work: @escaping @Sendable (MobileSession) throws -> T
     ) async throws -> T {
         let result = try await run(work)
-        revision += 1
-        scheduleAutofillRefresh(vault: vault)
+        itemsChanged(vault: vault)
         return result
+    }
+
+    func itemsChanged(vault: String?, syncRemote: Bool = false) {
+        guard session != nil else { return }
+        revision += 1
+        scheduleAutofillRefresh(syncRemote: syncRemote, vault: vault)
     }
 
     // MARK: - Setup, unlock and lock
@@ -689,6 +696,7 @@ final class AppModel {
             openSheets = 0
             unconfirmedKit = nil
             vaults = []
+            archivedVaultIDs = []
             vaultsLoaded = false
             approvals = []
             network = nil
@@ -803,8 +811,11 @@ final class AppModel {
         let current = session
         guard current != nil else { return }
         do {
-            let list = try await run { try $0.listVaults() }
+            let all = try await run { try $0.listVaults() }
             guard self.session === current else { return }
+            archivedVaultIDs = preferences.archivedIDs(in: all)
+            showsArchivedVaults = preferences.showArchivedVaults
+            let list = showsArchivedVaults ? all : all.filter { !archivedVaultIDs.contains($0.id) }
             vaults = list
             vaultsLoaded = true
             if selectedVaultId == nil || !list.contains(where: { $0.id == selectedVaultId }) {
@@ -828,6 +839,12 @@ final class AppModel {
             // AutoFill lists the default vault first.
             scheduleAutofillRefresh(vault: vaultId)
         }
+    }
+
+    func showArchivedVaults(_ show: Bool) async {
+        preferences.showArchivedVaults = show
+        await reloadVaults()
+        itemsChanged(vault: nil)
     }
 
     func devicesChanged() { devicesRevision += 1 }
@@ -1276,6 +1293,7 @@ final class AppModel {
         _ = await peerCheck?.value
         guard let session, let sharedDir else { return }
         let vaults = self.vaults
+        let hidden = showsArchivedVaults ? [] : archivedVaultIDs
         let privateDir = self.dataDir
         // The direct network is down outside the foreground.
         let direct = remote && isActive
@@ -1301,7 +1319,7 @@ final class AppModel {
                 // list them again and repack every one.
                 let received = peers?.contains { $0.received > 0 } == true
                 var result = try AutoFillPublisher.refresh(
-                    session: session, vaults: received ? (try? session.listVaults()) ?? vaults : vaults,
+                    session: session, vaults: received ? (try? session.listVaults().filter { !hidden.contains($0.id) }) ?? vaults : vaults,
                     dataDir: sharedDir, syncRemote: remote, only: received ? nil : only, storesBundles: publishes
                 )
                 if let privateDir, privateDir.standardizedFileURL != sharedDir.standardizedFileURL {

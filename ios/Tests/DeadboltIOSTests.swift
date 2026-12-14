@@ -402,6 +402,31 @@ final class DeadboltIOSTests: XCTestCase {
 
     // MARK: Verification code links & imports
 
+    @MainActor
+    func testImportRequestsSyncOnlyAfterWritingItems() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let model = AppModel(dataDir: dir, publishesAutoFill: false)
+        let created = await model.createDevice(passphrase: UUID().uuidString, deviceName: "Test iPhone", enableFaceID: false)
+        XCTAssertTrue(created)
+        defer { model.lock(animated: false) }
+        let vault = try await model.run { try $0.createVault(name: "imports").vault.id }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while model.pendingRemote && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(model.pendingRemote)
+        _ = await ImportRunner.run([], vault: vault, model: model) { _ in }
+        XCTAssertFalse(model.pendingRemote)
+
+        var login = ImportItem(kind: "login", name: "Example")
+        login.set("username", "test@example.com")
+        let outcome = await ImportRunner.run([login], vault: vault, model: model) { _ in }
+        XCTAssertEqual(outcome.imported, 1)
+        XCTAssertTrue(model.pendingRemote)
+    }
+
     func testOtpLinkParsesTotpRewritesAppleSchemeAndRejectsHotp() throws {
         let parsed = try OtpLink.parse("apple-otpauth://totp/GitHub:ryan%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub").get()
         XCTAssertTrue(parsed.uri.hasPrefix("otpauth://totp/"))

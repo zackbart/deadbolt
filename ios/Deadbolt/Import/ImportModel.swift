@@ -304,8 +304,7 @@ enum ImportRunner {
             progress(done)
         }
         if outcome.imported > 0 {
-            // Reload lists and republish AutoFill once, after the last item.
-            _ = try? await model.mutate(vault: vault) { _ in () }
+            model.itemsChanged(vault: vault, syncRemote: true)
         }
         return outcome
     }

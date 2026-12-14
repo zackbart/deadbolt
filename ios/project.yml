@@ -20,7 +20,7 @@ settings:
     DEVELOPMENT_TEAM: F2J8ZU2NQJ
     CODE_SIGN_STYLE: Automatic
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "10"
+    CURRENT_PROJECT_VERSION: "11"
     TARGETED_DEVICE_FAMILY: "1"
     # The Rust XCFrameworks carry arm64 slices only (Apple silicon Simulator, devices).
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
@@ -68,6 +68,7 @@ targets:
       path: Deadbolt/Info.plist
       properties:
         CFBundleDisplayName: Deadbolt
+        VaultConsolidation: "$(DEADBOLT_VAULT_CONSOLIDATION)"
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true

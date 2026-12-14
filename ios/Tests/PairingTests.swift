@@ -241,6 +241,19 @@ final class PairingTests: XCTestCase {
         }
     }
 
+    func testVaultConsolidationRequiresTheMatchingReplacementAndRetiredVaults() throws {
+        let current = info("11111111ab", "current")
+        let old = info("22222222ab", "old")
+        let other = info("33333333ab", "old")
+        let config = [current, old].map(VaultVisibility.fingerprint).joined(separator: "_")
+        let rule = try XCTUnwrap(VaultVisibility(config))
+        XCTAssertEqual(rule.archivedIDs(in: [current, old, other]), [old.id])
+        XCTAssertTrue(rule.archivedIDs(in: [old, other]).isEmpty)
+        XCTAssertTrue(rule.archivedIDs(in: [current, info(old.id, "renamed")]).isEmpty)
+        XCTAssertTrue(rule.archivedIDs(in: [info("44444444ab", "current"), old]).isEmpty)
+        XCTAssertNil(VaultVisibility(""))
+    }
+
     // MARK: Helpers
 
     private func info(_ id: String, _ name: String) -> MobileVaultInfo {

@@ -53,6 +53,16 @@ struct SettingsView: View {
     var body: some View {
         Form {
             if let vault = model.selectedVault { vaultSection(vault) }
+            if !model.archivedVaultIDs.isEmpty {
+                Section {
+                    Toggle("Show archived vaults", isOn: Binding(
+                        get: { model.showsArchivedVaults },
+                        set: { show in Task { await model.showArchivedVaults(show) } }
+                    ))
+                } footer: {
+                    Text("Old vaults stay on this iPhone. Show them to review their items or use them for AutoFill.")
+                }
+            }
             securitySection
             lockingSection
             autofillSection
